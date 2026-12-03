@@ -1,0 +1,109 @@
+{
+  "profile": "worldwide-agentic-web-mvp-0.3",
+  "site": {
+    "name": "SVA Open Agentic Web Node",
+    "url": "https://eyeoverthink.github.io/sva-agentic-web/",
+    "license": "Apache-2.0",
+    "repository": "https://github.com/eyeoverthink/sva-agentic-web",
+    "disclosedDependencies": ["@eyeoverthink/sva-gate@1.0.0"]
+  },
+  "networks": [
+    {
+      "name": "sva_verifier_hub",
+      "front_man": "trust_coordinator",
+      "hocon": "./sva_verifier_hub.network.json",
+      "description": "Fail-closed multi-agent cryptographic verification hub (Privacy/Stego Sentinel, SVA-ER/1 & IETF AER-1 Receipt Arbiter, SVA-JEV/1 Epistemic Judge)."
+    }
+  ],
+  "inference": {
+    "default_mode": "deterministic-browser-local",
+    "default_model": "sva-deterministic-v1",
+    "byok_supported": true,
+    "supported_routers": [
+      "openai-compatible",
+      "mozilla-otari-compatible",
+      "anthropic-compatible"
+    ],
+    "key_storage": "origin-localStorage-only",
+    "key_disclosed_to_peers": false
+  },
+  "peer_policy": {
+    "consent_required": true,
+    "default_private_context_policy": "deny-all",
+    "allowed_peers": [
+      "https://eyeoverthink.github.io"
+    ],
+    "max_composition_depth": 3,
+    "max_hops": 8,
+    "max_elapsed_ms": 15000
+  },
+  "actions": {
+    "agentTools": [
+      {
+        "name": "seal_untrusted_text",
+        "effect": "read",
+        "description": "Seal PII/credentials across chunk boundaries, strip hidden Unicode stego carriers, and wrap payload in <untrusted> Sentinel envelope.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["text"],
+          "properties": {
+            "source": { "type": "string" },
+            "text": { "type": "string" },
+            "chunkSize": { "type": "integer" }
+          }
+        }
+      },
+      {
+        "name": "verify_execution_receipt",
+        "effect": "read",
+        "description": "Verify an OPEG/1 execution envelope carrying an SVA-ER/1 (Ed25519 + RFC 6962 Merkle) or IETF AER-1 v0.4 receipt fail-closed.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["opegEnvelope"],
+          "properties": {
+            "opegEnvelope": { "type": "object" },
+            "deliverableText": { "type": "string" }
+          }
+        }
+      },
+      {
+        "name": "audit_epistemic_claims",
+        "effect": "read",
+        "description": "Audit generated agent text against authoritative source evidence via SVA-JEV/1 verbatim quotes, planted-fake controls, and new_terms detection.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["sourceText", "draftText"],
+          "properties": {
+            "sourceText": { "type": "string" },
+            "draftText": { "type": "string" },
+            "quotes": { "type": "array" }
+          }
+        }
+      },
+      {
+        "name": "publish_signed_attestation",
+        "effect": "irreversible",
+        "description": "Mint and record an Ed25519 SVA-ER/1 attestation receipt for an audited agent workflow (requires explicit human confirmation).",
+        "inputSchema": {
+          "type": "object",
+          "required": ["actionName", "empiricalData"],
+          "properties": {
+            "actionName": { "type": "string" },
+            "empiricalData": { "type": "object" }
+          }
+        }
+      }
+    ]
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "node ./mcp/oaw-sva-mcp.mjs",
+    "tools": [
+      "oaw_validate_manifest",
+      "oaw_seal_peer_payload",
+      "oaw_verify_receipt",
+      "oaw_audit_agent_claim",
+      "oaw_mint_attestation"
+    ]
+  }
+}

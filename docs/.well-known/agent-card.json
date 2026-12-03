@@ -1,0 +1,50 @@
+{
+  "name": "SVA Open Agentic Web Node",
+  "description": "Interoperable verification node implementing Cognizant Open Agentic Web MVP Profile 0.3, MIT NANDA AgentFacts provenance, and fail-closed SVA-ER/1, IETF AER-1 v0.4, OPEG/1, and SVA-JEV/1 checks.",
+  "url": "https://eyeoverthink.github.io/sva-agentic-web/",
+  "version": "1.0.0",
+  "provider": {
+    "organization": "EyeOverThink",
+    "url": "https://github.com/eyeoverthink/sva-agentic-web"
+  },
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": true
+  },
+  "skills": [
+    {
+      "id": "seal-untrusted-text",
+      "name": "Privacy Membrane & Stego Quarantine",
+      "description": "Cross-token credential/PII sealing and Unicode stego carrier removal."
+    },
+    {
+      "id": "verify-execution-receipt",
+      "name": "Cross-Format SVA-ER/1 & IETF AER-1 Arbiter",
+      "description": "Offline Ed25519 + RFC 6962 Merkle and AER-1 v0.4 execution gate verification."
+    },
+    {
+      "id": "audit-epistemic-claims",
+      "name": "SVA-JEV/1 Claim Trace & Quote Judge",
+      "description": "Deterministic verbatim quote and invented-term scanner."
+    }
+  ],
+  "agentFacts": {
+    "schemaVersion": "nanda-agentfacts-preview-0.1",
+    "identity": {
+      "did": "did:web:eyeoverthink.github.io:sva-agentic-web",
+      "manifestUrl": "https://eyeoverthink.github.io/sva-agentic-web/agent-manifest.json",
+      "networkUrl": "https://eyeoverthink.github.io/sva-agentic-web/sva_verifier_hub.network.json"
+    },
+    "trustStandards": [
+      "SVA-ER/1",
+      "OPEG/1",
+      "SVA-JEV/1",
+      "AER-1-v0.4",
+      "worldwide-agentic-web-mvp-0.3"
+    ],
+    "privateContextPolicy": "deny-by-default",
+    "humanConfirmationRequiredEffects": ["irreversible"],
+    "mcpEndpoint": "stdio://sva-oaw-mcp"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "networks": {
+    "sva_verifier_hub": {
+      "sva_forge_guard_sim": "https://eyeoverthink.github.io/sva-forge-guard/",
+      "sva_standard_spec": "https://eyeoverthink.github.io/sva-standard/"
+    }
+  }
+}

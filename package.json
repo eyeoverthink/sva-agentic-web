@@ -1,0 +1,40 @@
+{
+  "name": "sva-agentic-web",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "SVA Open Agentic Web Node — Cognizant MVP Profile 0.3 + MIT NANDA AgentFacts + Mozilla BYOK verifiable multi-agent browser runtime powered by @eyeoverthink/sva-gate.",
+  "license": "Apache-2.0",
+  "main": "./src/oaw-core.js",
+  "bin": {
+    "sva-oaw-mcp": "mcp/oaw-sva-mcp.mjs"
+  },
+  "scripts": {
+    "validate-oaw": "node ./scripts/validate-oaw.mjs",
+    "test": "node --test \"test/*.test.js\"",
+    "mcp": "node ./mcp/oaw-sva-mcp.mjs"
+  },
+  "dependencies": {
+    "@eyeoverthink/sva-gate": "^1.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eyeoverthink/sva-agentic-web.git"
+  },
+  "homepage": "https://eyeoverthink.github.io/sva-agentic-web/",
+  "keywords": [
+    "open-agentic-web",
+    "nanda",
+    "agentfacts",
+    "a2a",
+    "mcp",
+    "byok",
+    "mozilla-otari",
+    "sva-standard",
+    "sva-er-1",
+    "aer-1",
+    "sva-jev-1"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
