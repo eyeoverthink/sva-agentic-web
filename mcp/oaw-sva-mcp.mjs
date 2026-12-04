@@ -40,13 +40,15 @@ export const OAW_MCP_TOOLS = [
   },
   {
     name: 'oaw_verify_receipt',
-    description: 'Verify an OPEG/1 S4_COMMIT envelope carrying an SVA-ER/1 or IETF AER-1 v0.4 receipt fail-closed.',
+    description: 'Verify an OPEG/1 S4_COMMIT envelope carrying an SVA-ER/1 or IETF AER-1 v0.4 receipt fail-closed. pass needs a receipt signed by one of expectedPublicKeys; otherwise integrity_only.',
     inputSchema: {
       type: 'object',
       required: ['opegEnvelope'],
       properties: {
         opegEnvelope: { type: 'object' },
         deliverableText: { type: 'string' },
+        expectedPublicKeys: { type: 'array', items: { type: 'string' }, description: 'Hex Ed25519 key(s) allowed to have signed. Without them an intact receipt is gate integrity_only, not pass.' },
+        allowUnpinned: { type: 'boolean', description: 'Accept any signer (demos only).' },
       },
     },
   },
