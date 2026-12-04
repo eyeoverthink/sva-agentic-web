@@ -197,13 +197,27 @@
 
       <div class="card">
         <h2>Receipt Interop &amp; Human Confirmation Gates</h2>
-        <p>Verifies <code>SVA-ER/1</code> &amp; IETF <code>AER-1 v0.4</code>, enforces human confirmation before irreversible writes, and tests Section 6 safety bounds.</p>
+        <p>Self-tests for <code>SVA-ER/1</code> &amp; IETF <code>AER-1 v0.4</code> (they check receipts this page makes itself), human confirmation before irreversible writes, and Section 6 safety bounds. To check a receipt you were given, use the card below.</p>
         <div class="btns">
-          <button type="button" id="btn-verify-svaer1">2a. Mint &amp; Verify SVA-ER/1</button>
-          <button type="button" id="btn-verify-aer1">2b. Verify IETF AER-1 v0.4</button>
+          <button type="button" id="btn-verify-svaer1">2a. Self-test SVA-ER/1 (own key)</button>
+          <button type="button" id="btn-verify-aer1">2b. Self-test AER-1 v0.4 (own receipt)</button>
           <button type="button" id="btn-irreversible-action" class="amber">3. Propose Irreversible Attestation</button>
           <button type="button" id="btn-peer-consent" class="teal">4. Inspect Peer Consent &amp; sly_data Scrub</button>
           <button type="button" id="btn-safety-checks" class="red">5. Run Section 6 Attack Suite</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Verify a Receipt You Were Given</h2>
+        <p>Paste an <code>SVA-ER/1</code> or <code>AER-1 v0.4</code> receipt (or an OPEG/1 envelope) and the Ed25519 public key you trust. <b>Verified</b> means intact <i>and</i> signed by that key. Without a key the best possible verdict is <b>integrity only</b>: anyone can mint an intact receipt with their own key. AER-1 v0.4 has no issuer signature, so it is never more than integrity only. Runs entirely in your browser.</p>
+        <label for="receiptInput">Receipt JSON</label>
+        <textarea id="receiptInput" rows="4" placeholder='{"spec":"sva-er/1", ...}'></textarea>
+        <label for="trustedKeyInput">Trusted public key(s) — hex, comma-separated</label>
+        <input id="trustedKeyInput" type="text" placeholder="64 hex characters" />
+        <label for="deliverableInput">Deliverable (optional)</label>
+        <textarea id="deliverableInput" rows="2"></textarea>
+        <div class="btns">
+          <button type="button" id="btn-verify-pasted" class="teal">2c. Verify Pasted Receipt</button>
         </div>
       </div>
 

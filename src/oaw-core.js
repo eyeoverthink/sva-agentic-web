@@ -14,6 +14,7 @@ import {
   scanInjection,
   sha256Hex,
   stripHidden,
+  canonical,
   verifyAnyReceipt,
   wrapUntrusted,
 } from '@eyeoverthink/sva-gate';
@@ -191,21 +192,73 @@ export function sealPeerPayload({ source = 'peer:unknown', text, chunkSize = 10 
   };
 }
 
+// The 8 small-order Ed25519 points and the non-canonical encodings of 0 and 1 (libsodium's blocklist), sign bit
+// cleared. With such a key, R = identity and S = 0 verify any message, and node:crypto does not refuse it.
+const SMALL_ORDER = new Set([
+  '0000000000000000000000000000000000000000000000000000000000000000',
+  '0100000000000000000000000000000000000000000000000000000000000000',
+  '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05',
+  'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a',
+  'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+  'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+  'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+]);
+export function isSmallOrderKey(hex) {
+  const h = String(hex || '').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(h)) return true;
+  return SMALL_ORDER.has(h.slice(0, 62) + (parseInt(h.slice(62), 16) & 0x7f).toString(16).padStart(2, '0'));
+}
+
+function trustedKeys(expectedPublicKeys) {
+  if (expectedPublicKeys == null) return null;
+  const list = Array.isArray(expectedPublicKeys) ? expectedPublicKeys : [expectedPublicKeys];
+  return new Set(list.map((k) => String(k).toLowerCase()).filter((k) => /^[0-9a-f]{64}$/.test(k) && !isSmallOrderKey(k)));
+}
+
+// Does the deliverable belong to this receipt? SVA-ER/1 commits to its SHA-256; AER-1 to its outputs.
+function deliverableMatches(fmt, receipt, deliverableText) {
+  if (fmt === 'aer-1') {
+    let outputs;
+    try { outputs = JSON.parse(Buffer.from(String(receipt?.canonical_bytes || ''), 'base64').toString('utf8')).outputs; } catch { return false; }
+    const h = sha256Hex(deliverableText);
+    return (outputs !== undefined && canonical(outputs) === deliverableText) || [h, 'sha256:' + h].includes(outputs?.rSanSha256);
+  }
+  return sha256Hex(deliverableText) === receipt?.statement?.deliverableSha256;
+}
+
 /**
- * Verify an OPEG/1 execution envelope carrying an SVA-ER/1 or IETF AER-1 v0.4 receipt fail-closed.
+ * Verify an OPEG/1 execution envelope carrying an SVA-ER/1 or IETF AER-1 v0.4 receipt, fail-closed.
+ * `pass` requires an intact receipt signed by one of `expectedPublicKeys`. Without them an intact receipt is
+ * gate 'integrity_only' (ok: false): anyone can mint an intact receipt with their own key. AER-1 v0.4 carries no
+ * issuer signature, so it is never more than integrity_only. `allowUnpinned` accepts any signer (demos only).
+ * Enforced here as well as in @eyeoverthink/sva-gate, so it holds on sva-gate 1.x and 2.x.
  */
-export function verifyAgentReceipt({ opegEnvelope, deliverableText = null } = {}) {
+export function verifyAgentReceipt({ opegEnvelope, deliverableText = null, expectedPublicKeys = null, allowUnpinned = false } = {}) {
   if (!opegEnvelope || typeof opegEnvelope !== 'object') {
     return { ok: false, gate: 'blocked', reason: 'Missing OPEG/1 envelope' };
   }
-  const res = evaluateOpeg1(opegEnvelope);
-  if (res.ok && deliverableText) {
-    const d = verifyAnyReceipt(opegEnvelope.receipt, { deliverable: deliverableText });
-    if (!d.ok || (opegEnvelope.receiptFormat !== 'aer-1' && d.deliverable !== 'verified')) {
-      return { ok: false, gate: 'blocked', receiptFormat: res.receiptFormat, reason: 'Deliverable digest mismatch' };
-    }
+  const res = evaluateOpeg1(opegEnvelope, { expectedPublicKeys, allowUnpinned });
+  if (!res.ok && res.gate !== 'integrity_only') return res;
+  const fmt = res.receiptFormat || opegEnvelope.receiptFormat || 'sva-er/1';
+  const receipt = opegEnvelope.receipt;
+  if (deliverableText != null && !deliverableMatches(fmt, receipt, String(deliverableText))) {
+    return { ok: false, gate: 'blocked', receiptFormat: fmt, reason: 'Deliverable digest mismatch' };
   }
-  return res;
+  const blocked = (reason) => ({ ok: false, gate: 'blocked', receiptFormat: fmt, reason });
+  const integrityOnly = (reason, extra = {}) => ({ ok: false, gate: 'integrity_only', receiptFormat: fmt, reason, ...extra });
+  if (fmt === 'aer-1') {
+    if (allowUnpinned) return { ...res, ok: true, gate: 'pass', trust: 'unpinned' };
+    return integrityOnly('AER-1 v0.4 carries no issuer signature: intact, but anyone can build one', { trust: 'unsigned' });
+  }
+  const signer = String(receipt?.agency?.publicKey || '').toLowerCase();
+  if (isSmallOrderKey(signer)) return blocked('weak_key: small-order public key verifies any message');
+  const trusted = trustedKeys(expectedPublicKeys);
+  if (trusted) {
+    if (!trusted.has(signer)) return { ...blocked('Signed by a key that is not one of expectedPublicKeys'), signer, trust: 'rejected' };
+    return { ...res, ok: true, gate: 'pass', signer, trust: 'pinned' };
+  }
+  if (allowUnpinned) return { ...res, ok: true, gate: 'pass', signer, trust: 'unpinned' };
+  return integrityOnly('Intact, but no expectedPublicKeys given: anyone can mint an intact receipt with their own key', { signer, trust: 'unpinned' });
 }
 
 /**
@@ -273,6 +326,7 @@ export function mintAttestation({ actionName = 'oaw.attest', empiricalData, conf
     ok: true,
     missionId,
     fxId: minted.fxId,
+    publicKeyHex: minted.publicKeyHex,   // pin this to verify the attestation later
     deliverable: minted.deliverable,
     deliverableSha256: minted.receipt.statement.deliverableSha256,
     merkleRoot: minted.receipt.statement.merkleRoot,

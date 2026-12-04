@@ -139,9 +139,16 @@ test('mintAttestation enforces confirmedByHuman=true and cross-verifies SVA-ER/1
   const okRes = verifyAgentReceipt({
     opegEnvelope: minted.opegEnvelope,
     deliverableText: minted.deliverable,
+    expectedPublicKeys: [minted.publicKeyHex],
   });
   assert.equal(okRes.ok, true);
   assert.equal(okRes.gate, 'pass');
+  assert.equal(okRes.trust, 'pinned');
+
+  // Intact but no trusted key named: integrity_only, never pass.
+  const unpinned = verifyAgentReceipt({ opegEnvelope: minted.opegEnvelope, deliverableText: minted.deliverable });
+  assert.equal(unpinned.ok, false);
+  assert.equal(unpinned.gate, 'integrity_only');
 
   const directInf = structuredClone(minted.opegEnvelope);
   directInf.mode = 'DIRECT_INFERENCE';
@@ -175,9 +182,15 @@ test('mintAttestation enforces confirmedByHuman=true and cross-verifies SVA-ER/1
       metadata_hash: 'sha256:' + sha256Hex(Buffer.from(canonical(metaBlock), 'utf8')),
     },
   };
+  // AER-1 v0.4 carries no issuer signature: integrity_only, unless the caller opts out for a demo.
   const aerRes = verifyAgentReceipt({ opegEnvelope: aerEnvelope });
-  assert.equal(aerRes.ok, true);
+  assert.equal(aerRes.ok, false);
+  assert.equal(aerRes.gate, 'integrity_only');
   assert.equal(aerRes.receiptFormat, 'aer-1');
+  assert.equal(verifyAgentReceipt({ opegEnvelope: aerEnvelope, allowUnpinned: true }).gate, 'pass');
+  // Its deliverable is checked like any other format.
+  assert.equal(verifyAgentReceipt({ opegEnvelope: aerEnvelope, deliverableText: 'not the deliverable', allowUnpinned: true }).gate, 'blocked');
+  assert.equal(verifyAgentReceipt({ opegEnvelope: aerEnvelope, deliverableText: canonical(outputs), allowUnpinned: true }).gate, 'pass');
 });
 
 test('auditAgentClaim passes grounded summaries and rejects hallucinated numbers/identifiers', () => {
@@ -244,4 +257,19 @@ test('Live stdio MCP roundtrip validates OAW manifest and mints signed attestati
   assert.equal(responses.find((r) => r.id === 2).result.tools.length, 5);
   assert.equal(responses.find((r) => r.id === 3).result.structuredContent.ok, true);
   assert.equal(responses.find((r) => r.id === 4).result.structuredContent.ok, true);
+});
+
+test('verifyAgentReceipt refuses a key it was not told to trust, and small-order keys', () => {
+  const mine = mintAttestation({ empiricalData: { ok: 1 }, confirmedByHuman: true });
+  const theirs = mintAttestation({ empiricalData: { ok: 1 }, confirmedByHuman: true, seedHex: 'cd'.repeat(32) });
+  const r = verifyAgentReceipt({ opegEnvelope: theirs.opegEnvelope, deliverableText: theirs.deliverable, expectedPublicKeys: [mine.publicKeyHex] });
+  assert.equal(r.ok, false);
+  assert.equal(r.gate, 'blocked');
+  // Signatures made with NO private key: identity point as public key, R = identity, S = 0.
+  const env = structuredClone(mine.opegEnvelope), id = '01' + '00'.repeat(31), sig = id + '00'.repeat(32);
+  env.receipt.agency.publicKey = id; env.receipt.statementSig = sig;
+  for (const e of env.receipt.entries) { e.signer = id; e.sig = sig; }
+  const w = verifyAgentReceipt({ opegEnvelope: env, deliverableText: mine.deliverable, expectedPublicKeys: [id], allowUnpinned: true });
+  assert.equal(w.ok, false);
+  assert.match(w.reason, /weak_key|failed/);
 });

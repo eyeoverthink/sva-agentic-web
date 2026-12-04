@@ -1,6 +1,8 @@
 // Pure browser ES module implementing Open Agentic Web MVP Profile 0.3 execution,
 // BYOK profile storage (origin-scoped only), consent/confirmation gates, and WebCrypto verification.
 
+import { verifyAnyReceipt, merkleLeaf, merkleNode } from './receipt-verify.js';
+
 const te = new TextEncoder();
 const td = new TextDecoder('utf-8', { fatal: true });
 const BYOK_STORAGE_KEY = 'sva_oaw_byok_profile_v1';
@@ -41,30 +43,12 @@ async function sha256Text(text) {
   return sha256Bytes(te.encode(text));
 }
 
+// RFC 6962 over the raw bytes of each digest (leaf = SHA-256(0x00 || h), node = SHA-256(0x01 || l || r), odd node carried up).
 async function merkleRoot(hashes) {
-  const p0 = new Uint8Array([0x00]);
-  const p1 = new Uint8Array([0x01]);
-  let level = await Promise.all(hashes.map(async (h) => {
-    const b = te.encode(String(h));
-    const m = new Uint8Array(1 + b.length);
-    m.set(p0, 0);
-    m.set(b, 1);
-    return sha256Bytes(m);
-  }));
+  let level = await Promise.all(hashes.map((h) => merkleLeaf(h)));
   while (level.length > 1) {
     const next = [];
-    for (let i = 0; i < level.length; i += 2) {
-      if (i + 1 >= level.length) next.push(level[i]);
-      else {
-        const l = te.encode(level[i]);
-        const r = te.encode(level[i + 1]);
-        const m = new Uint8Array(1 + l.length + r.length);
-        m.set(p1, 0);
-        m.set(l, 1);
-        m.set(r, 1 + l.length);
-        next.push(await sha256Bytes(m));
-      }
-    }
+    for (let i = 0; i < level.length; i += 2) next.push(i + 1 < level.length ? await merkleNode(level[i], level[i + 1]) : level[i]);
     level = next;
   }
   return level[0];
@@ -290,12 +274,12 @@ document.getElementById('btn-run-graph').addEventListener('click', async () => {
 
 document.getElementById('btn-verify-svaer1').addEventListener('click', async () => {
   const minted = await mintWebCryptoSvaEr1({ node: 'sva_verifier_hub', checks: 4, status: 'verified' });
-  setResult('2a. Mint & Verify WebCrypto Ed25519 SVA-ER/1 Receipt', minted.verified ? 'PASS' : 'BLOCK', minted);
+  setResult('2a. Self-test: mint and check an SVA-ER/1 receipt (own key)', minted.verified ? 'PASS' : 'BLOCK', { note: "This mints its own receipt with a key made a moment ago and checks it. It shows the browser's cryptography works; it does not show that any receipt you were given is genuine. Use 2c for that.", ...minted });
 });
 
 document.getElementById('btn-verify-aer1').addEventListener('click', async () => {
   const aer = await createAndVerifyAer1V04({ peer: 'sva_verifier_hub', interop: 'ietf-aer1-v0.4', verified: true });
-  setResult('2b. Verify Cross-Format IETF AER-1 v0.4 Receipt', aer.ok ? 'PASS' : 'BLOCK', aer);
+  setResult('2b. Self-test: build and check an AER-1 v0.4 receipt (own receipt)', aer.ok ? 'PASS' : 'BLOCK', { note: "This builds its own AER-1 receipt (the format has no signature) and checks it. It shows the browser's cryptography works; it does not show that any receipt you were given is genuine. Use 2c for that.", ...aer });
 });
 
 let pendingIrreversibleAction = null;
@@ -389,3 +373,17 @@ document.getElementById('btn-safety-checks').addEventListener('click', () => {
 
 bootstrapSiteArtifacts();
 loadByokStatus();
+
+// 2c. Verify a receipt someone gave you, against the key you trust. Verdicts: verified (intact and signed by your key),
+// integrity_only (intact, but signer not established), or a failure with the reason.
+document.getElementById('btn-verify-pasted').addEventListener('click', async () => {
+  const label = '2c. Verify a receipt you were given';
+  let receipt;
+  try { receipt = JSON.parse(document.getElementById('receiptInput').value); } catch (e) { return setResult(label, 'BLOCK', 'Receipt is not valid JSON: ' + e.message); }
+  if (receipt && receipt.receipt && !receipt.spec && !receipt.receipt_schema_version) receipt = receipt.receipt;   // accept an OPEG envelope too
+  const res = await verifyAnyReceipt(receipt, {
+    expectedPublicKeys: document.getElementById('trustedKeyInput').value,
+    deliverable: document.getElementById('deliverableInput').value || null,
+  });
+  setResult(label, res.ok ? 'PASS' : res.outcome === 'integrity_only' ? 'WARN' : 'BLOCK', res);
+});

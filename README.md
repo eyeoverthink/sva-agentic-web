@@ -25,6 +25,15 @@
 | **Negative safety & budget gates** | `evaluateNavigationGuard()` & `#btn-safety-checks` block malformed networks, cycles (`A->B->A`), over-budget hops, and unapproved origins |
 | **Cross-format cryptographic receipts & MCP** | Verifies both `SVA-ER/1` and IETF `AER-1` v0.4 receipts and exposes 5 tools via [oaw-sva-mcp.mjs](./mcp/oaw-sva-mcp.mjs) |
 
+## What "verified" means here
+
+A receipt is **verified** only when it is intact **and** signed by an Ed25519 key you name (`expectedPublicKeys` in
+`verifyAgentReceipt` and the `oaw_verify_receipt` MCP tool; the "Trusted public key" box on the page). An intact receipt
+without a trusted key is **integrity only** — anyone can mint an intact receipt with their own key, so it says nothing about
+who produced it. Small-order Ed25519 keys, which verify any message without a private key, are refused. IETF AER-1 v0.4
+receipts carry no issuer signature, so they are never more than integrity only; their deliverable is checked against
+their outputs. The page's buttons 2a/2b are self-tests on receipts the page makes itself; 2c verifies one you were given.
+
 ## Quick Start & Conformance Validation
 
 ```bash
