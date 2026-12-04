@@ -14,7 +14,7 @@
     "mcp": "node ./mcp/oaw-sva-mcp.mjs"
   },
   "dependencies": {
-    "@eyeoverthink/sva-gate": "^1.0.0"
+    "@eyeoverthink/sva-gate": "^2.0.0"
   },
   "repository": {
     "type": "git",
