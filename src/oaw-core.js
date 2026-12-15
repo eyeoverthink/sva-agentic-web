@@ -115,18 +115,10 @@ export function validateOpenAgenticSite(docsDir) {
 
 /**
  * MVP Profile 0.3 Section 5: Private context (sly_data) is deny-by-default across origins.
- * Only explicitly named fields may cross; BYOK keys are unconditionally blocked.
+ * Only explicitly named fields may cross, and never one that holds a credential or secret.
+ * See src/private-context.js.
  */
-export function filterPrivateContext(slyData = {}, allowedFields = []) {
-  const allow = new Set((allowedFields || []).filter((f) => !/key|token|secret|password/i.test(f)));
-  const forwarded = {};
-  const withheld = [];
-  for (const [k, v] of Object.entries(slyData || {})) {
-    if (allow.has(k)) forwarded[k] = v;
-    else withheld.push(k);
-  }
-  return { forwarded, withheld };
-}
+export { filterPrivateContext } from './private-context.js';
 
 /**
  * MVP Profile 0.3 Section 3.1 / 3.2: bounded depth, bounded hops, bounded time, origin policy, consent and

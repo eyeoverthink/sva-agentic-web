@@ -4,6 +4,7 @@
 import { verifyAnyReceipt } from './receipt-verify.js';
 import { createPageSigner, mintSvaEr1 } from './receipt-mint.js';
 import { runAttackSuite } from './oaw-guard.js';
+import { filterPrivateContext } from './private-context.js';
 import { inputsDigest, summarizeGraphRun, proposeAttestation, approveAttestation } from './attestation-gate.js';
 
 const te = new TextEncoder();
@@ -343,12 +344,7 @@ document.getElementById('btn-peer-consent').addEventListener('click', () => {
     public_correlation_tag: 'oaw-demo-01',
   };
   const allowFields = loadedArtifacts?.network?.commondefs?.allowed_sly_data_fields || [];
-  const forwarded = {};
-  const withheld = [];
-  for (const [k, v] of Object.entries(rawSlyData)) {
-    if (allowFields.includes(k)) forwarded[k] = v;
-    else withheld.push(k);
-  }
+  const { forwarded, withheld, reasons } = filterPrivateContext(rawSlyData, allowFields);
   setResult('4. Peer Consent & Private Context (sly_data) Isolation', 'PASS', {
     peerOrigin: new URL(peerTarget).origin,
     peerNetworkUrl: peerTarget,
@@ -356,6 +352,7 @@ document.getElementById('btn-peer-consent').addEventListener('click', () => {
     allowedSlyDataFields: allowFields,
     forwardedToPeer: forwarded,
     withheldSecretsAndPrivateFields: withheld,
+    withheldReasons: reasons,
   });
 });
 
