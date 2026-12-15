@@ -202,7 +202,7 @@
           <button type="button" id="btn-verify-svaer1">2a. Self-test SVA-ER/1 (own key)</button>
           <button type="button" id="btn-verify-aer1">2b. Self-test AER-1 v0.4 (own receipt)</button>
           <button type="button" id="btn-irreversible-action" class="amber">3. Propose Irreversible Attestation</button>
-          <button type="button" id="btn-peer-consent" class="teal">4. Inspect Peer Consent &amp; sly_data Scrub</button>
+          <button type="button" id="btn-peer-consent" class="teal">4. Ask Before Sharing with a Peer</button>
           <button type="button" id="btn-safety-checks" class="red">5. Run Section 6 Attack Suite</button>
         </div>
       </div>
@@ -248,6 +248,16 @@
       <div class="btns">
         <button type="button" id="btn-confirm-approve" class="teal">Approve &amp; Sign Attestation</button>
         <button type="button" id="btn-confirm-deny" class="red">Deny Action</button>
+      </div>
+    </div>
+
+    <div id="peerConsentCard" class="confirm-box" hidden>
+      <h3>Share with a peer site?</h3>
+      <p>Nothing is shared until you press Share. Only the fields named here would go to this site.</p>
+      <pre id="peerConsentSummary"></pre>
+      <div class="btns">
+        <button type="button" id="btn-peer-share" class="teal">Share these fields</button>
+        <button type="button" id="btn-peer-deny" class="red">Don't share</button>
       </div>
     </div>
 
