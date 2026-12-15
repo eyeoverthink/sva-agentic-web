@@ -4,7 +4,7 @@
 import { verifyAnyReceipt } from './receipt-verify.js';
 import { createPageSigner, mintSvaEr1 } from './receipt-mint.js';
 import { runAttackSuite } from './oaw-guard.js';
-import { filterPrivateContext } from './private-context.js';
+import { proposePeerShare, approvePeerShare, describePeerShare } from './peer-consent.js';
 import { inputsDigest, summarizeGraphRun, proposeAttestation, approveAttestation } from './attestation-gate.js';
 
 const te = new TextEncoder();
@@ -17,6 +17,8 @@ const elBadge = document.getElementById('verdictBadge');
 const elOutput = document.getElementById('outputLog');
 const elConfirmCard = document.getElementById('confirmCard');
 const elConfirmSummary = document.getElementById('confirmSummary');
+const elPeerConsentCard = document.getElementById('peerConsentCard');
+const elPeerConsentSummary = document.getElementById('peerConsentSummary');
 const elByokStatus = document.getElementById('byokStatus');
 const elReceiptActions = document.getElementById('receiptActions');
 
@@ -336,23 +338,88 @@ document.getElementById('btn-confirm-deny').addEventListener('click', () => {
   });
 });
 
-document.getElementById('btn-peer-consent').addEventListener('click', () => {
-  const peerTarget = loadedArtifacts?.links?.networks?.sva_verifier_hub?.sva_forge_guard_sim || 'https://eyeoverthink.github.io/sva-forge-guard/';
-  const rawSlyData = {
-    visitor_byok_key: 'sk-ant-USER-SECRET-NEVER-SHARED',
-    private_ssn: '123-45-6789',
-    public_correlation_tag: 'oaw-demo-01',
+// Button 4. The demo private context: a key and an SSN that must never leave, and one public tag.
+function peerShareInputs() {
+  return {
+    peerNetworkUrl: loadedArtifacts?.links?.networks?.sva_verifier_hub?.sva_forge_guard_sim || 'https://eyeoverthink.github.io/sva-forge-guard/',
+    slyData: {
+      visitor_byok_key: 'sk-ant-USER-SECRET-NEVER-SHARED',
+      private_ssn: '123-45-6789',
+      public_correlation_tag: 'oaw-demo-01',
+    },
+    allowedFields: loadedArtifacts?.network?.commondefs?.allowed_sly_data_fields || [],
   };
-  const allowFields = loadedArtifacts?.network?.commondefs?.allowed_sly_data_fields || [];
-  const { forwarded, withheld, reasons } = filterPrivateContext(rawSlyData, allowFields);
-  setResult('4. Peer Consent & Private Context (sly_data) Isolation', 'PASS', {
-    peerOrigin: new URL(peerTarget).origin,
-    peerNetworkUrl: peerTarget,
+}
+
+let pendingPeerShare = null;
+const PEER_LABEL = '4. Peer Consent & Private Context (sly_data)';
+
+document.getElementById('btn-peer-consent').addEventListener('click', async () => {
+  pendingPeerShare = null;
+  elPeerConsentCard.hidden = true;
+  const inputs = peerShareInputs();
+  const attempt = await proposePeerShare(inputs);
+  if (!attempt.ok) {
+    setResult(PEER_LABEL + ': Nothing Shared', 'BLOCK', { reason: attempt.reason, peerNetworkUrl: inputs.peerNetworkUrl });
+    return;
+  }
+  const { proposal } = attempt;
+  const common = {
+    peerOrigin: proposal.peerOrigin,
+    peerNetworkUrl: proposal.peerNetworkUrl,
     privateContextPolicy: 'deny-by-default',
-    allowedSlyDataFields: allowFields,
-    forwardedToPeer: forwarded,
-    withheldSecretsAndPrivateFields: withheld,
-    withheldReasons: reasons,
+    allowedSlyDataFields: inputs.allowedFields,
+    withheldSecretsAndPrivateFields: proposal.withheld,
+    withheldReasons: proposal.reasons,
+  };
+  if (!attempt.needsConsent) {
+    setResult(PEER_LABEL + ': Nothing Would Cross, So Nothing to Agree To', 'PASS', {
+      status: 'NOTHING_TO_SHARE',
+      ...common,
+      forwardedToPeer: {},
+      note: 'No field passes allowed_sly_data_fields and the secret checks, so the peer gets nothing and no consent is asked.',
+    });
+    return;
+  }
+  pendingPeerShare = proposal;
+  elPeerConsentSummary.textContent = describePeerShare(proposal);
+  elPeerConsentCard.hidden = false;
+  setResult(PEER_LABEL + ': Waiting for Your Consent', 'WARN', {
+    status: 'PENDING_CONSENT',
+    ...common,
+    fieldsThatWouldBeShared: proposal.fields,
+    forwardedToPeer: {},
+  });
+});
+
+document.getElementById('btn-peer-share').addEventListener('click', async () => {
+  if (!pendingPeerShare) return;
+  const proposal = pendingPeerShare;
+  pendingPeerShare = null;
+  elPeerConsentCard.hidden = true;
+  const approval = await approvePeerShare({ proposal, ...peerShareInputs() });
+  if (!approval.ok) {
+    setResult(PEER_LABEL + ': Nothing Shared', 'BLOCK', { reason: approval.reason, forwardedToPeer: {} });
+    return;
+  }
+  setResult(PEER_LABEL + ': Shared After Your Consent', 'PASS', {
+    status: 'SHARED_WITH_CONSENT',
+    peerOrigin: approval.peerOrigin,
+    consent: approval.consent,
+    forwardedToPeer: approval.forwarded,
+    withheldSecretsAndPrivateFields: proposal.withheld,
+  });
+});
+
+document.getElementById('btn-peer-deny').addEventListener('click', () => {
+  if (!pendingPeerShare) return;
+  const proposal = pendingPeerShare;
+  pendingPeerShare = null;
+  elPeerConsentCard.hidden = true;
+  setResult(PEER_LABEL + ': You Chose Not to Share', 'BLOCK', {
+    status: 'CONSENT_DENIED',
+    peerOrigin: proposal.peerOrigin,
+    forwardedToPeer: {},
   });
 });
 
