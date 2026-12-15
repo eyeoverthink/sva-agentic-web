@@ -21,7 +21,7 @@
 | **Static JSON network + manifest over HTTPS/CORS** | Served cleanly from `docs/` via GitHub Pages (`.nojekyll` preserves `.well-known/agent-card.json`) |
 | **In-browser JS execution + Pluggable Inference / BYOK** | [oaw-runtime.js](./docs/runtime/oaw-runtime.js) defaults to zero-network local deterministic verification and supports origin-only BYOK (OpenAI / Mozilla Otari compatible) in `localStorage` |
 | **Cross-site consent & `sly_data` private context isolation** | `filterPrivateContext()` & `#btn-peer-consent` enforce deny-by-default scrubbing (`visitor_byok_key` & private PII never leave origin) |
-| **Human-owned irreversible writes** | `publish_signed_attestation` (`effect: "irreversible"`) opens an explicit confirmation UI card before minting a WebCrypto Ed25519 receipt |
+| **Human-owned irreversible writes** | `publish_signed_attestation` (`effect: "irreversible"`) opens an explicit confirmation UI card before minting a complete `SVA-ER/1` receipt with the page's WebCrypto Ed25519 key. The receipt stays on the page (nothing is published); Copy or Download it and check it in **2c** or with sva-gate, pinned to the signer key shown with it |
 | **Negative safety & budget gates** | `evaluateNavigationGuard()` & `#btn-safety-checks` block malformed networks, cycles (`A->B->A`), over-budget hops, and unapproved origins |
 | **Cross-format cryptographic receipts & MCP** | Verifies both `SVA-ER/1` and IETF `AER-1` v0.4 receipts and exposes 5 tools via [oaw-sva-mcp.mjs](./mcp/oaw-sva-mcp.mjs) |
 
