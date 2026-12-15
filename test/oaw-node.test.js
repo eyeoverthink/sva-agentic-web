@@ -100,7 +100,7 @@ test('filterPrivateContext denies BYOK keys and private fields by default across
     },
     ['correlation_id', 'visitor_byok_key'], // even if explicitly named, key/token/secret/password are unconditionally blocked
   );
-  assert.deepEqual(res.forwarded, { correlation_id: 'corr-101' });
+  assert.deepEqual({ ...res.forwarded }, { correlation_id: 'corr-101' });
   assert.ok(res.withheld.includes('visitor_byok_key'));
   assert.ok(res.withheld.includes('private_ssn'));
 });
