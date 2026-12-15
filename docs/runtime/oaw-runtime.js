@@ -4,6 +4,7 @@
 import { verifyAnyReceipt } from './receipt-verify.js';
 import { createPageSigner, mintSvaEr1 } from './receipt-mint.js';
 import { runAttackSuite } from './oaw-guard.js';
+import { inputsDigest, summarizeGraphRun, proposeAttestation, approveAttestation } from './attestation-gate.js';
 
 const te = new TextEncoder();
 const td = new TextDecoder('utf-8', { fatal: true });
@@ -227,15 +228,27 @@ document.getElementById('btn-clear-byok').addEventListener('click', () => {
   setResult('BYOK Profile Deleted', 'PASS', { cleared: true, activeMode: 'deterministic-browser-local' });
 });
 
+// The three inputs button 1 checks. Button 3 attests only what button 1 found on these same inputs.
+function readGraphInputs() {
+  return {
+    peerInput: document.getElementById('peerPayloadInput').value,
+    sourceEvidence: document.getElementById('evidenceInput').value,
+    claim: document.getElementById('claimInput').value,
+  };
+}
+
+let lastGraphRun = null;
+
 document.getElementById('btn-run-graph').addEventListener('click', async () => {
-  const peerInput = document.getElementById('peerPayloadInput').value;
-  const sourceEvidence = document.getElementById('evidenceInput').value;
-  const claim = document.getElementById('claimInput').value;
+  const inputs = readGraphInputs();
+  const { peerInput, sourceEvidence, claim } = inputs;
 
   const hop1 = sealAndWrap('peer:agent_payload', peerInput);
   const hop2 = await mintAndCheckSvaEr1({ redacted: hop1.redactedCount, stegoRemoved: hop1.stegoRemoved });
   const hop3 = auditClaim(sourceEvidence, claim);
-  const allClean = hop2.verified && hop3.ok && !hop1.injectionFlagged && hop1.stegoRemoved === 0;
+  const run = summarizeGraphRun({ digest: await inputsDigest(inputs), hop1, hop2, hop3 });
+  lastGraphRun = run;
+  const allClean = run.allClean;
 
   setResult('1. Multi-Agent Verification Graph (trust_coordinator)', allClean ? 'PASS' : 'WARN', {
     network: loadedArtifacts?.network?.metadata?.name || 'sva_verifier_hub',
@@ -246,6 +259,8 @@ document.getElementById('btn-run-graph').addEventListener('click', async () => {
       { agent: 'epistemic_judge', tool: 'website_audit_epistemic_claims', effect: 'read', outcome: hop3 },
     ],
     finalRecommendation: allClean ? 'READY_FOR_HUMAN_CONFIRMATION' : 'QUARANTINE_AND_REVIEW',
+    failures: run.failures,
+    inputsDigest: run.evidence.inputsDigest,
   });
 });
 
@@ -262,13 +277,20 @@ document.getElementById('btn-verify-aer1').addEventListener('click', async () =>
 
 let pendingIrreversibleAction = null;
 
-document.getElementById('btn-irreversible-action').addEventListener('click', () => {
-  pendingIrreversibleAction = {
-    action: 'publish_signed_attestation',
-    effect: 'irreversible',
+document.getElementById('btn-irreversible-action').addEventListener('click', async () => {
+  pendingIrreversibleAction = null;
+  elConfirmCard.hidden = true;
+  const attempt = proposeAttestation({
+    lastRun: lastGraphRun,
+    currentDigest: await inputsDigest(readGraphInputs()),
     destination: window.location.origin + window.location.pathname,
-    args: { network: 'sva_verifier_hub', claimsVerified: true, operatorApproved: true },
-  };
+    network: loadedArtifacts?.network?.metadata?.name || 'sva_verifier_hub',
+  });
+  if (!attempt.ok) {
+    setResult('3. Nothing to Attest Yet', 'BLOCK', { reason: attempt.reason, failures: attempt.failures || [] });
+    return;
+  }
+  pendingIrreversibleAction = attempt.proposal;
   elConfirmSummary.textContent = JSON.stringify(pendingIrreversibleAction, null, 2);
   elConfirmCard.hidden = false;
   setResult('3. Awaiting Human Confirmation for Irreversible Action', 'WARN', {
@@ -283,7 +305,12 @@ document.getElementById('btn-confirm-approve').addEventListener('click', async (
   const proposal = pendingIrreversibleAction;
   pendingIrreversibleAction = null;
   elConfirmCard.hidden = true;
-  const minted = await mintAndCheckSvaEr1({ ...proposal.args, confirmedByHuman: true }, [
+  const approval = approveAttestation({ proposal, currentDigest: await inputsDigest(readGraphInputs()) });
+  if (!approval.ok) {
+    setResult('3. Attestation Not Signed', 'BLOCK', { reason: approval.reason });
+    return;
+  }
+  const minted = await mintAndCheckSvaEr1(approval.rSan, [
     { kind: 'oaw.agent_step', data: { action: proposal.action, effect: proposal.effect, destination: proposal.destination } },
     { kind: 'human.confirmation', data: { approved: true } },
   ]);
