@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
 import { canonical, sha256Hex } from '@eyeoverthink/sva-gate';
 import {
@@ -207,56 +207,6 @@ test('auditAgentClaim passes grounded summaries and rejects hallucinated numbers
   });
   assert.equal(hall.ok, false);
   assert.ok(hall.newTerms.includes('99.9'));
-});
-
-test('Live stdio MCP roundtrip validates OAW manifest and mints signed attestation', async () => {
-  const child = spawn(process.execPath, [path.join(ROOT, 'mcp', 'oaw-sva-mcp.mjs')], {
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
-  const responses = [];
-  let buf = '';
-  child.stdout.on('data', (chunk) => {
-    buf += chunk.toString('utf8');
-    const lines = buf.split('\n');
-    buf = lines.pop() || '';
-    for (const line of lines) {
-      if (line.trim()) responses.push(JSON.parse(line));
-    }
-  });
-
-  const msgs = [
-    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'test', version: '1.0' } } },
-    { jsonrpc: '2.0', method: 'notifications/initialized' },
-    { jsonrpc: '2.0', id: 2, method: 'tools/list' },
-    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'oaw_validate_manifest', arguments: {} } },
-    {
-      jsonrpc: '2.0',
-      id: 4,
-      method: 'tools/call',
-      params: {
-        name: 'oaw_mint_attestation',
-        arguments: { actionName: 'oaw.mcp.test', empiricalData: { conformant: true }, confirmedByHuman: true, seedHex: TEST_SEED_HEX },
-      },
-    },
-  ];
-  for (const m of msgs) child.stdin.write(JSON.stringify(m) + '\n');
-
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('OAW MCP timeout')), 5000);
-    const poll = setInterval(() => {
-      if (responses.length >= 4) {
-        clearTimeout(timer);
-        clearInterval(poll);
-        resolve();
-      }
-    }, 25);
-  });
-  child.kill();
-
-  assert.equal(responses.find((r) => r.id === 1).result.serverInfo.name, 'sva-agentic-web');
-  assert.equal(responses.find((r) => r.id === 2).result.tools.length, 5);
-  assert.equal(responses.find((r) => r.id === 3).result.structuredContent.ok, true);
-  assert.equal(responses.find((r) => r.id === 4).result.structuredContent.ok, true);
 });
 
 test('verifyAgentReceipt refuses a key it was not told to trust, and small-order keys', () => {

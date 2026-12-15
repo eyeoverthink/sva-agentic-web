@@ -28,7 +28,7 @@
 ## What "verified" means here
 
 A receipt is **verified** only when it is intact **and** signed by an Ed25519 key you name (`expectedPublicKeys` in
-`verifyAgentReceipt` and the `oaw_verify_receipt` MCP tool; the "Trusted public key" box on the page). An intact receipt
+`verifyAgentReceipt`; `SVA_OAW_TRUSTED_KEYS` for the MCP server; the "Trusted public key" box on the page). An intact receipt
 without a trusted key is **integrity only** — anyone can mint an intact receipt with their own key, so it says nothing about
 who produced it. Small-order Ed25519 keys, which verify any message without a private key, are refused. IETF AER-1 v0.4
 receipts carry no issuer signature, so they are never more than integrity only; their deliverable is checked against
@@ -41,6 +41,23 @@ npm install
 npm run validate-oaw
 npm test
 ```
+
+## MCP server
+
+`npm run mcp` (or the `sva-oaw-mcp` bin) starts a stdio MCP server with 5 tools. Trust decisions come from the
+person running the server and the human using the client, never from the model calling a tool:
+
+| Setting (environment) | Effect |
+| --- | --- |
+| `SVA_OAW_TRUSTED_KEYS` | Hex Ed25519 keys, comma or space separated. `oaw_verify_receipt` returns `pass` only for receipts signed by one of them; otherwise an intact receipt is `integrity_only`. The tool has no argument for this. |
+| `SVA_OAW_ALLOW_UNPINNED=1` | Lets any signer `pass` (demos only). |
+| `SVA_OAW_SIGNING_SEED_HEX` or `SVA_OAW_SIGNING_SEED_FILE` | 32-byte seed (64 hex characters) for the key that signs attestations. Without it, the server uses a random key for the life of the process. |
+| `SVA_OAW_MINT_PREAPPROVED=1` | Lets `oaw_mint_attestation` sign without asking, for clients that cannot ask the human. |
+| `SVA_OAW_APPROVAL_TIMEOUT_MS` | How long to wait for the human's answer (default 10 minutes). |
+
+`oaw_mint_attestation` asks the human to approve the exact action and data through MCP elicitation
+(`elicitation/create`, protocol 2025-06-18) before it signs. It refuses when the human declines, when no answer comes,
+or when the client does not support elicitation and the operator has not set `SVA_OAW_MINT_PREAPPROVED=1`.
 
 ## `< 2m` Demo Video Walkthrough Script
 
