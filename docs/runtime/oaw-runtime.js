@@ -2,6 +2,7 @@
 // BYOK profile storage (origin-scoped only), consent/confirmation gates, and WebCrypto verification.
 
 import { verifyAnyReceipt, merkleLeaf, merkleNode } from './receipt-verify.js';
+import { runAttackSuite } from './oaw-guard.js';
 
 const te = new TextEncoder();
 const td = new TextDecoder('utf-8', { fatal: true });
@@ -349,26 +350,10 @@ document.getElementById('btn-peer-consent').addEventListener('click', () => {
 });
 
 document.getElementById('btn-safety-checks').addEventListener('click', () => {
-  const checks = {
-    malformedNetwork: { gate: 'blocked', reason: 'Rejected network missing front_man definition' },
-    compositionCycle: {
-      stack: ['trust_coordinator', 'epistemic_judge', 'trust_coordinator'],
-      gate: 'blocked',
-      reason: 'Cycle detected: trust_coordinator already active in call stack',
-    },
-    overBudgetHops: { hops: 9, maxHops: 8, gate: 'blocked', reason: 'Invocation hop count 9 exceeds maxHops=8' },
-    deniedOrigin: {
-      origin: 'https://untrusted-peer.example',
-      allowedOrigins: loadedArtifacts?.manifest?.peer_policy?.allowed_peers || ['https://eyeoverthink.github.io'],
-      gate: 'blocked',
-      reason: 'Origin denied by peer_policy allowlist',
-    },
-  };
-  setResult('5. MVP Section 6 Negative Interop & Budget Torture Suite', 'BLOCK', {
-    ok: true,
-    allFourAttacksBlockedFailClosed: true,
-    checks,
-  });
+  // Each attack is built from this site's loaded manifest and network and run through the real checks
+  // in oaw-guard.js; the output is what those checks returned.
+  const suite = runAttackSuite({ manifest: loadedArtifacts?.manifest, network: loadedArtifacts?.network });
+  setResult('5. MVP Section 6 Negative Interop & Budget Torture Suite', suite.ok ? 'PASS' : 'WARN', suite);
 });
 
 bootstrapSiteArtifacts();
