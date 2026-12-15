@@ -6,7 +6,11 @@
 const DEFAULT_ALLOWED_ORIGINS = ['https://eyeoverthink.github.io'];
 
 /**
- * MVP Profile 0.3 Section 3.1 / 3.2: bounded depth, bounded hops, origin policy, and cycle detection.
+ * MVP Profile 0.3 Section 3.1 / 3.2: bounded depth, bounded hops, bounded time, origin policy, consent and
+ * cycle detection. Fails closed: a missing or malformed input is blocked, never skipped.
+ *
+ * Limits come from `policy` (the manifest's peer_policy) when it is given; a missing or bad limit there is
+ * blocked too. Without `policy`, the explicit arguments (or their defaults) are used.
  */
 export function evaluateNavigationGuard({
   origin,
@@ -14,25 +18,72 @@ export function evaluateNavigationGuard({
   consented = false,
   depth = 1,
   hops = 1,
+  elapsedMs = 0,
   maxDepth = 3,
   maxHops = 8,
+  maxElapsedMs = null,
   visitedStack = [],
   nextAgent = null,
+  policy = null,
 } = {}) {
-  if (origin && !allowedOrigins.includes(origin)) {
-    return { ok: false, gate: 'blocked', reason: `Origin denied by peer_policy: ${origin}` };
+  const block = (reason) => ({ ok: false, gate: 'blocked', reason });
+  const isCount = (n) => Number.isInteger(n) && n >= 0;
+
+  if (policy !== null && policy !== undefined) {
+    if (typeof policy !== 'object' || Array.isArray(policy)) return block('peer_policy must be an object');
+    allowedOrigins = policy.allowed_peers;
+    maxDepth = policy.max_composition_depth;
+    maxHops = policy.max_hops;
+    maxElapsedMs = policy.max_elapsed_ms;
+    if (!isCount(maxElapsedMs)) return block('peer_policy.max_elapsed_ms must be a non-negative integer');
   }
-  if (origin && !consented) {
-    return { ok: false, gate: 'blocked', reason: `Explicit user consent required before contacting ${origin}` };
+  if (!Array.isArray(allowedOrigins)) return block('Allowed origins must be a list');
+  if (!isCount(maxDepth)) return block('maxDepth must be a non-negative integer');
+  if (!isCount(maxHops)) return block('maxHops must be a non-negative integer');
+  if (maxElapsedMs !== null && maxElapsedMs !== undefined && !isCount(maxElapsedMs)) {
+    return block('maxElapsedMs must be a non-negative integer');
   }
-  if (depth > maxDepth) {
-    return { ok: false, gate: 'blocked', reason: `Composition depth ${depth} exceeds maxDepth=${maxDepth}` };
+
+  if (typeof origin !== 'string' || !origin) return block('Origin is required');
+  let peerOrigin;
+  try {
+    peerOrigin = new URL(origin).origin;
+  } catch {
+    return block(`Origin is not a valid URL: ${origin}`);
   }
-  if (hops > maxHops) {
-    return { ok: false, gate: 'blocked', reason: `Invocation hop count ${hops} exceeds maxHops=${maxHops}` };
+  if (peerOrigin === 'null') return block(`Origin is not a valid URL: ${origin}`);
+  const allowed = new Set();
+  for (const a of allowedOrigins) {
+    try {
+      const o = new URL(String(a)).origin;
+      if (o !== 'null') allowed.add(o);
+    } catch { /* an unparsable entry allows nothing */ }
   }
-  if (nextAgent && visitedStack.includes(nextAgent)) {
-    return { ok: false, gate: 'blocked', reason: `Composition cycle detected involving agent "${nextAgent}"` };
+  if (!allowed.has(peerOrigin)) return block(`Origin denied by peer_policy: ${peerOrigin}`);
+  if (consented !== true) return block(`Explicit user consent required before contacting ${peerOrigin}`);
+
+  if (!isCount(depth)) return block(`Composition depth must be a non-negative integer, got ${String(depth)}`);
+  if (depth > maxDepth) return block(`Composition depth ${depth} exceeds maxDepth=${maxDepth}`);
+  if (!isCount(hops)) return block(`Invocation hop count must be a non-negative integer, got ${String(hops)}`);
+  if (hops > maxHops) return block(`Invocation hop count ${hops} exceeds maxHops=${maxHops}`);
+  if (maxElapsedMs !== null && maxElapsedMs !== undefined) {
+    if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs) || elapsedMs < 0) {
+      return block(`Elapsed time must be a non-negative number of ms, got ${String(elapsedMs)}`);
+    }
+    if (elapsedMs > maxElapsedMs) return block(`Elapsed time ${elapsedMs} ms exceeds maxElapsedMs=${maxElapsedMs}`);
+  }
+
+  if (!Array.isArray(visitedStack) || !visitedStack.every((a) => typeof a === 'string' && a)) {
+    return block('visitedStack must be a list of agent names');
+  }
+  const seen = new Set();
+  for (const a of visitedStack) {
+    if (seen.has(a)) return block(`Composition cycle detected involving agent "${a}"`);
+    seen.add(a);
+  }
+  if (nextAgent !== null && nextAgent !== undefined) {
+    if (typeof nextAgent !== 'string' || !nextAgent) return block('nextAgent must be an agent name');
+    if (seen.has(nextAgent)) return block(`Composition cycle detected involving agent "${nextAgent}"`);
   }
   return { ok: true, gate: 'pass' };
 }
@@ -81,12 +132,14 @@ export function runAttackSuite({ manifest, network } = {}) {
   if (!entry || !network || !policy) {
     return { ok: false, allFourAttacksBlockedFailClosed: false, reason: 'Site artifacts not loaded; nothing was tested', checks: {} };
   }
-  const allowedOrigins = Array.isArray(policy.allowed_peers) ? policy.allowed_peers : DEFAULT_ALLOWED_ORIGINS;
-  const maxDepth = Number.isInteger(policy.max_composition_depth) ? policy.max_composition_depth : 3;
-  const maxHops = Number.isInteger(policy.max_hops) ? policy.max_hops : 8;
+  // Every guard call below takes its limits from the site's own peer_policy; a missing or bad limit blocks.
+  const allowedOrigins = Array.isArray(policy.allowed_peers) ? policy.allowed_peers : [];
+  const maxDepth = policy.max_composition_depth;
+  const maxHops = policy.max_hops;
+  const maxElapsedMs = policy.max_elapsed_ms;
   const frontMan = entry.front_man;
   const firstOther = (network.tools || []).map((t) => t?.name).find((n) => n && n !== frontMan) || null;
-  const bounds = { allowedOrigins, maxDepth, maxHops };
+  const bounds = { policy };
   const safeOrigin = allowedOrigins[0];
 
   const run = (input, verdict) => ({ input, gate: verdict.gate, reason: verdict.reason || null });
@@ -101,7 +154,7 @@ export function runAttackSuite({ manifest, network } = {}) {
   const compositionCycle = run(cycleInput, evaluateNavigationGuard({ ...bounds, ...cycleInput }));
 
   // Attack 3: one hop past the policy's max_hops.
-  const hopsInput = { origin: safeOrigin, consented: true, hops: maxHops + 1 };
+  const hopsInput = { origin: safeOrigin, consented: true, hops: Number.isInteger(maxHops) ? maxHops + 1 : 1 };
   const overBudgetHops = run(hopsInput, evaluateNavigationGuard({ ...bounds, ...hopsInput }));
 
   // Attack 4: a consented call to an origin outside allowed_peers.
@@ -124,7 +177,7 @@ export function runAttackSuite({ manifest, network } = {}) {
     allFourAttacksBlockedFailClosed: allBlocked,
     controlPassed,
     ...(leaked.length ? { notBlocked: leaked } : {}),
-    policy: { allowedOrigins, maxDepth, maxHops, frontMan },
+    policy: { allowedOrigins, maxDepth, maxHops, maxElapsedMs, frontMan },
     checks: { ...attacks, controlAllowedCall },
   };
 }
