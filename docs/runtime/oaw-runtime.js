@@ -1,7 +1,8 @@
 // Pure browser ES module implementing Open Agentic Web MVP Profile 0.3 execution,
 // BYOK profile storage (origin-scoped only), consent/confirmation gates, and WebCrypto verification.
 
-import { verifyAnyReceipt, merkleLeaf, merkleNode } from './receipt-verify.js';
+import { verifyAnyReceipt } from './receipt-verify.js';
+import { createPageSigner, mintSvaEr1 } from './receipt-mint.js';
 import { runAttackSuite } from './oaw-guard.js';
 
 const te = new TextEncoder();
@@ -15,6 +16,7 @@ const elOutput = document.getElementById('outputLog');
 const elConfirmCard = document.getElementById('confirmCard');
 const elConfirmSummary = document.getElementById('confirmSummary');
 const elByokStatus = document.getElementById('byokStatus');
+const elReceiptActions = document.getElementById('receiptActions');
 
 function setResult(label, badgeState, payload) {
   elAction.textContent = label;
@@ -22,6 +24,7 @@ function setResult(label, badgeState, payload) {
   elBadge.className = 'badge ' + cls;
   elBadge.textContent = badgeState;
   elOutput.textContent = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
+  elReceiptActions.hidden = true;
 }
 
 function canonical(value) {
@@ -44,17 +47,6 @@ async function sha256Text(text) {
   return sha256Bytes(te.encode(text));
 }
 
-// RFC 6962 over the raw bytes of each digest (leaf = SHA-256(0x00 || h), node = SHA-256(0x01 || l || r), odd node carried up).
-async function merkleRoot(hashes) {
-  let level = await Promise.all(hashes.map((h) => merkleLeaf(h)));
-  while (level.length > 1) {
-    const next = [];
-    for (let i = 0; i < level.length; i += 2) next.push(i + 1 < level.length ? await merkleNode(level[i], level[i + 1]) : level[i]);
-    level = next;
-  }
-  return level[0];
-}
-
 function b64EncodeUtf8(str) {
   const bytes = te.encode(str);
   let bin = '';
@@ -69,40 +61,24 @@ function b64DecodeBytes(b64) {
   return out;
 }
 
-async function mintWebCryptoSvaEr1(rSan) {
-  const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
-  const deliverable = canonical(rSan);
-  const delivSha = await sha256Text(deliverable);
-  const missionId = 'oaw_' + delivSha.slice(0, 10);
-  const ts = new Date().toISOString();
-  const leafCore = {
-    seq: 1,
-    ts,
-    kind: 'oaw.agent_step',
-    actor: 'fx-oaw-webcrypto',
-    data: { id: missionId, resultHash: delivSha },
-    prev: '0'.repeat(64),
-  };
-  const root = await merkleRoot([await sha256Text(canonical(leafCore))]);
-  const statement = {
-    type: 'sva-er.statement',
-    missionId,
-    deliverableSha256: delivSha,
-    merkleRoot: root,
-    merkle: 'rfc6962-sha256',
-    size: 1,
-    entries: 1,
-    clock: { status: 'unattested', issuedAt: ts, maxSkewSec: 300 },
-  };
-  const msg = te.encode(canonical(statement));
-  const sig = await crypto.subtle.sign({ name: 'Ed25519' }, kp.privateKey, msg);
-  const verified = await crypto.subtle.verify({ name: 'Ed25519' }, kp.publicKey, sig, msg);
-  return {
-    verified,
-    deliverable,
-    statement,
-    sigHexPrefix: toHex(sig).slice(0, 32) + '...',
-  };
+let pageSignerPromise = null;
+const pageSigner = () => (pageSignerPromise ||= createPageSigner());
+
+// Mint a complete SVA-ER/1 receipt with this page's key (receipt-mint.js), then check it with the page's own verifier,
+// pinned to that key. The result carries everything someone else needs to check it: the receipt, the deliverable
+// and the signer's public key.
+async function mintAndCheckSvaEr1(rSan, events = []) {
+  const signer = await pageSigner();
+  const { receipt, deliverable } = await mintSvaEr1({ signer, rSan, events });
+  const check = await verifyAnyReceipt(receipt, { expectedPublicKeys: signer.publicKeyHex, deliverable });
+  return { verified: check.ok && check.outcome === 'verified', signerPublicKey: signer.publicKeyHex, deliverable, check, receipt };
+}
+
+let lastMinted = null;
+
+function offerReceipt(minted) {
+  lastMinted = minted;
+  elReceiptActions.hidden = !minted?.verified;
 }
 
 async function createAndVerifyAer1V04(outputs) {
@@ -257,7 +233,7 @@ document.getElementById('btn-run-graph').addEventListener('click', async () => {
   const claim = document.getElementById('claimInput').value;
 
   const hop1 = sealAndWrap('peer:agent_payload', peerInput);
-  const hop2 = await mintWebCryptoSvaEr1({ redacted: hop1.redactedCount, stegoRemoved: hop1.stegoRemoved });
+  const hop2 = await mintAndCheckSvaEr1({ redacted: hop1.redactedCount, stegoRemoved: hop1.stegoRemoved });
   const hop3 = auditClaim(sourceEvidence, claim);
   const allClean = hop2.verified && hop3.ok && !hop1.injectionFlagged && hop1.stegoRemoved === 0;
 
@@ -266,7 +242,7 @@ document.getElementById('btn-run-graph').addEventListener('click', async () => {
     frontAgent: 'trust_coordinator',
     hops: [
       { agent: 'privacy_sentinel', tool: 'website_seal_untrusted_text', effect: 'read', outcome: hop1 },
-      { agent: 'receipt_arbiter', tool: 'website_verify_execution_receipt', effect: 'read', outcome: { verified: hop2.verified, deliverableSha256: hop2.statement.deliverableSha256, merkleRoot: hop2.statement.merkleRoot } },
+      { agent: 'receipt_arbiter', tool: 'website_verify_execution_receipt', effect: 'read', outcome: { verified: hop2.verified, deliverableSha256: hop2.receipt.statement.deliverableSha256, merkleRoot: hop2.receipt.statement.merkleRoot } },
       { agent: 'epistemic_judge', tool: 'website_audit_epistemic_claims', effect: 'read', outcome: hop3 },
     ],
     finalRecommendation: allClean ? 'READY_FOR_HUMAN_CONFIRMATION' : 'QUARANTINE_AND_REVIEW',
@@ -274,8 +250,9 @@ document.getElementById('btn-run-graph').addEventListener('click', async () => {
 });
 
 document.getElementById('btn-verify-svaer1').addEventListener('click', async () => {
-  const minted = await mintWebCryptoSvaEr1({ node: 'sva_verifier_hub', checks: 4, status: 'verified' });
-  setResult('2a. Self-test: mint and check an SVA-ER/1 receipt (own key)', minted.verified ? 'PASS' : 'BLOCK', { note: "This mints its own receipt with a key made a moment ago and checks it. It shows the browser's cryptography works; it does not show that any receipt you were given is genuine. Use 2c for that.", ...minted });
+  const minted = await mintAndCheckSvaEr1({ node: 'sva_verifier_hub', checks: 4, status: 'verified' });
+  setResult('2a. Self-test: mint and check an SVA-ER/1 receipt (own key)', minted.verified ? 'PASS' : 'BLOCK', { note: "This mints its own receipt with this page's key and checks it. It shows the browser's cryptography works; it does not show that any receipt you were given is genuine. Use 2c for that.", ...minted });
+  offerReceipt(minted);
 });
 
 document.getElementById('btn-verify-aer1').addEventListener('click', async () => {
@@ -306,13 +283,19 @@ document.getElementById('btn-confirm-approve').addEventListener('click', async (
   const proposal = pendingIrreversibleAction;
   pendingIrreversibleAction = null;
   elConfirmCard.hidden = true;
-  const minted = await mintWebCryptoSvaEr1({ ...proposal.args, confirmedByHuman: true });
-  setResult('3. Irreversible Attestation Signed After Confirmation', minted.verified ? 'PASS' : 'BLOCK', {
+  const minted = await mintAndCheckSvaEr1({ ...proposal.args, confirmedByHuman: true }, [
+    { kind: 'oaw.agent_step', data: { action: proposal.action, effect: proposal.effect, destination: proposal.destination } },
+    { kind: 'human.confirmation', data: { approved: true } },
+  ]);
+  setResult('3. Attestation Signed After Confirmation (kept on this page, not published)', minted.verified ? 'PASS' : 'BLOCK', {
     confirmed: true,
     action: proposal.action,
     effect: proposal.effect,
-    receipt: minted,
+    published: false,
+    howToCheck: 'Copy or download the receipt, then paste it into 2c with signerPublicKey as the trusted key and deliverable as the deliverable. sva-gate checks it the same way. This page makes a new key each time it loads, so keep the key shown with each receipt.',
+    ...minted,
   });
+  offerReceipt(minted);
 });
 
 document.getElementById('btn-confirm-deny').addEventListener('click', () => {
@@ -354,6 +337,26 @@ document.getElementById('btn-safety-checks').addEventListener('click', () => {
   // in oaw-guard.js; the output is what those checks returned.
   const suite = runAttackSuite({ manifest: loadedArtifacts?.manifest, network: loadedArtifacts?.network });
   setResult('5. MVP Section 6 Negative Interop & Budget Torture Suite', suite.ok ? 'PASS' : 'WARN', suite);
+});
+
+document.getElementById('btn-copy-receipt').addEventListener('click', async () => {
+  if (!lastMinted) return;
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(lastMinted.receipt, null, 2));
+    elAction.textContent = 'Receipt copied. Signer key: ' + lastMinted.signerPublicKey;
+  } catch (err) {
+    elAction.textContent = 'Copy failed (' + err.message + '); use Download instead';
+  }
+});
+
+document.getElementById('btn-download-receipt').addEventListener('click', () => {
+  if (!lastMinted) return;
+  const blob = new Blob([JSON.stringify(lastMinted.receipt, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `sva-er1-${lastMinted.receipt.statement.missionId}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 0);
 });
 
 bootstrapSiteArtifacts();
