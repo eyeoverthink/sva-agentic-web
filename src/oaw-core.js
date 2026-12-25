@@ -60,9 +60,12 @@ export function validateOpenAgenticSite(docsDir) {
   if (!Array.isArray(tools) || tools.length === 0) {
     errors.push('actions.agentTools must be a non-empty array');
   } else {
+    // The browser runtime reads agentTools as plain names; actions.effects says what each one does.
     for (const t of tools) {
-      if (!t?.name || !VALID_EFFECTS.has(t.effect)) {
-        errors.push(`Invalid agentTool effect for ${t?.name || '?'}: ${t?.effect}`);
+      const name = typeof t === 'string' ? t : t?.name;
+      const effect = typeof t === 'string' ? manifest.actions.effects?.[t] : t?.effect;
+      if (!name || !VALID_EFFECTS.has(effect)) {
+        errors.push(`Invalid agentTool effect for ${name || '?'}: ${effect}`);
       }
     }
   }

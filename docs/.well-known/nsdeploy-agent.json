@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "sva_verifier_hub",
+  "front_man": "trust_coordinator",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host. The stdio server below runs on your own computer."
+}

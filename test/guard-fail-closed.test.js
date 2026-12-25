@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { evaluateNavigationGuard as nodeGuard } from '../src/oaw-core.js';
-import { evaluateNavigationGuard as pageGuard } from '../docs/runtime/oaw-guard.js';
+import { evaluateNavigationGuard as pageGuard } from '../docs/verifier/oaw-guard.js';
 
 const DOCS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs');
 const policy = JSON.parse(fs.readFileSync(path.join(DOCS, 'agent-manifest.json'), 'utf8')).peer_policy;

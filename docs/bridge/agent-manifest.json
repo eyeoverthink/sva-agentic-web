@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "sva_verifier_hub"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

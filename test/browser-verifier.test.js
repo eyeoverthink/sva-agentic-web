@@ -1,8 +1,8 @@
-// The browser verifier (docs/runtime/receipt-verify.js) run in Node's WebCrypto, against receipts minted by sva-gate.
+// The browser verifier (docs/verifier/receipt-verify.js) run in Node's WebCrypto, against receipts minted by sva-gate.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mintSvaEr1 } from '@eyeoverthink/sva-gate';
-import { verifyAnyReceipt, isSmallOrderKey, merkleLeaf, merkleNode } from '../docs/runtime/receipt-verify.js';
+import { verifyAnyReceipt, isSmallOrderKey, merkleLeaf, merkleNode } from '../docs/verifier/receipt-verify.js';
 
 test('a genuine receipt verifies only against the key the visitor names', async () => {
   const m = mintSvaEr1({ rSan: { answer: 42 }, events: [{ kind: 'tool.call', data: { step: 1 } }] });

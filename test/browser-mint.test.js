@@ -1,10 +1,10 @@
-// The page's receipt minter (docs/runtime/receipt-mint.js) run in Node's WebCrypto. Its receipts must pass both the
+// The page's receipt minter (docs/verifier/receipt-mint.js) run in Node's WebCrypto. Its receipts must pass both the
 // page's verifier and sva-gate's, pinned to the page's key, and fail when anything is changed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateSvaEr1 } from '@eyeoverthink/sva-gate';
-import { createPageSigner, mintSvaEr1 } from '../docs/runtime/receipt-mint.js';
-import { verifyAnyReceipt } from '../docs/runtime/receipt-verify.js';
+import { createPageSigner, mintSvaEr1 } from '../docs/verifier/receipt-mint.js';
+import { verifyAnyReceipt } from '../docs/verifier/receipt-verify.js';
 
 const rSan = { network: 'sva_verifier_hub', claimsVerified: true, confirmedByHuman: true };
 

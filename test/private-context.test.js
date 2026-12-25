@@ -7,14 +7,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { filterPrivateContext } from '../src/oaw-core.js';
-import { filterPrivateContext as pageFilter } from '../docs/runtime/private-context.js';
+import { filterPrivateContext as pageFilter } from '../docs/verifier/private-context.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('the Node and page copies of the filter are the same file', () => {
   assert.equal(
     fs.readFileSync(path.join(ROOT, 'src/private-context.js'), 'utf8'),
-    fs.readFileSync(path.join(ROOT, 'docs/runtime/private-context.js'), 'utf8'),
+    fs.readFileSync(path.join(ROOT, 'docs/verifier/private-context.js'), 'utf8'),
   );
 });
 

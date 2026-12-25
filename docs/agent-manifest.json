@@ -1,33 +1,64 @@
 {
   "profile": "worldwide-agentic-web-mvp-0.3",
+  "brand": "SVA Checker",
   "site": {
     "name": "SVA Open Agentic Web Node",
     "url": "https://eyeoverthink.github.io/sva-agentic-web/",
     "license": "Apache-2.0",
     "repository": "https://github.com/eyeoverthink/sva-agentic-web",
-    "disclosedDependencies": ["@eyeoverthink/sva-gate@1.0.0"]
+    "disclosedDependencies": [
+      "@eyeoverthink/sva-gate ^2.0.0 (Node checks and MCP server)",
+      "nsdeploy browser runtime 53a787c, as shipped in cognizant-ai-labs/agentic-web (page assistant)"
+    ],
+    "relatedPages": [
+      "https://eyeoverthink.github.io/sva-forge-guard/",
+      "https://eyeoverthink.github.io/sva-standard/"
+    ]
   },
   "networks": [
     {
       "name": "sva_verifier_hub",
       "front_man": "trust_coordinator",
       "hocon": "./sva_verifier_hub.network.json",
-      "description": "Fail-closed multi-agent cryptographic verification hub (Privacy/Stego Sentinel, SVA-ER/1 & IETF AER-1 Receipt Arbiter, SVA-JEV/1 Epistemic Judge)."
+      "description": "Four agents that check what another AI agent told you: hidden text and secrets, claims its source does not back up, and who signed its receipt.",
+      "tags": [
+        "trust",
+        "verification",
+        "agent-security",
+        "receipts"
+      ],
+      "sample_queries": [
+        "Check the text in the box: is anything hidden in it?",
+        "Does the claim on the page match its source?",
+        "Run every check on this page and tell me if I can rely on it.",
+        "Sign an attestation for what is on the page.",
+        "Is the claim on the page true?"
+      ]
     }
   ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
   "inference": {
-    "default_mode": "deterministic-browser-local",
-    "default_model": "sva-deterministic-v1",
+    "default_mode": "visitor-byok",
+    "default_model": "alibaba/qwen3.8-flash",
     "byok_supported": true,
     "supported_routers": [
       "openai-compatible",
-      "mozilla-otari-compatible",
-      "anthropic-compatible"
+      "mozilla-otari",
+      "anthropic"
     ],
     "key_storage": "origin-localStorage-only",
-    "key_disclosed_to_peers": false
+    "key_disclosed_to_peers": false,
+    "without_a_key": "The page's own buttons still run every check with no model."
   },
+  "allowed_peers": [],
   "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only. The assistant calls no partner sites; allowed_peers below is what button 4 and the guard tests use.",
     "consent_required": true,
     "default_private_context_policy": "deny-all",
     "allowed_peers": [
@@ -37,63 +68,60 @@
     "max_hops": 8,
     "max_elapsed_ms": 15000
   },
-  "actions": {
-    "agentTools": [
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "sva_verifier_hub",
+    "front_man": "trust_coordinator",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host. The stdio server below runs on your own computer."
+  },
+  "theme": {
+    "primary": "#2563eb"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
       {
-        "name": "seal_untrusted_text",
-        "effect": "read",
-        "description": "Seal PII/credentials across chunk boundaries, strip hidden Unicode stego carriers, and wrap payload in <untrusted> Sentinel envelope.",
-        "inputSchema": {
-          "type": "object",
-          "required": ["text"],
-          "properties": {
-            "source": { "type": "string" },
-            "text": { "type": "string" },
-            "chunkSize": { "type": "integer" }
-          }
-        }
-      },
-      {
-        "name": "verify_execution_receipt",
-        "effect": "read",
-        "description": "Verify an OPEG/1 execution envelope carrying an SVA-ER/1 (Ed25519 + RFC 6962 Merkle) or IETF AER-1 v0.4 receipt fail-closed.",
-        "inputSchema": {
-          "type": "object",
-          "required": ["opegEnvelope"],
-          "properties": {
-            "opegEnvelope": { "type": "object" },
-            "deliverableText": { "type": "string" }
-          }
-        }
-      },
-      {
-        "name": "audit_epistemic_claims",
-        "effect": "read",
-        "description": "Audit generated agent text against authoritative source evidence via SVA-JEV/1 verbatim quotes, planted-fake controls, and new_terms detection.",
-        "inputSchema": {
-          "type": "object",
-          "required": ["sourceText", "draftText"],
-          "properties": {
-            "sourceText": { "type": "string" },
-            "draftText": { "type": "string" },
-            "quotes": { "type": "array" }
-          }
-        }
-      },
-      {
-        "name": "publish_signed_attestation",
-        "effect": "irreversible",
-        "description": "Mint and record an Ed25519 SVA-ER/1 attestation receipt for an audited agent workflow (requires explicit human confirmation).",
-        "inputSchema": {
-          "type": "object",
-          "required": ["actionName", "empiricalData"],
-          "properties": {
-            "actionName": { "type": "string" },
-            "empiricalData": { "type": "object" }
-          }
-        }
+        "network": "sva_verifier_hub",
+        "front_man": "trust_coordinator",
+        "aliases": [
+          "sva_verifier_hub",
+          "trust_coordinator"
+        ],
+        "url": "sva_verifier_hub"
       }
-    ]
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "seal_untrusted_text",
+      "verify_execution_receipt",
+      "audit_epistemic_claims",
+      "fill_check_inputs",
+      "publish_signed_attestation"
+    ],
+    "effects": {
+      "seal_untrusted_text": "read",
+      "verify_execution_receipt": "read",
+      "audit_epistemic_claims": "read",
+      "fill_check_inputs": "write",
+      "publish_signed_attestation": "irreversible"
+    }
   },
   "mcp": {
     "transport": "stdio",

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { proposePeerShare, approvePeerShare, describePeerShare } from '../docs/runtime/peer-consent.js';
+import { proposePeerShare, approvePeerShare, describePeerShare } from '../docs/verifier/peer-consent.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PEER = 'https://eyeoverthink.github.io/sva-forge-guard/';
@@ -83,7 +83,7 @@ test('a peer address that is not https is refused', async () => {
 test('the page wires button 4 to the consent card and never forwards from the button itself', () => {
   const html = fs.readFileSync(path.join(ROOT, 'docs/index.html'), 'utf8');
   for (const id of ['peerConsentCard', 'peerConsentSummary', 'btn-peer-share', 'btn-peer-deny']) assert.match(html, new RegExp(`id="${id}"`));
-  const js = fs.readFileSync(path.join(ROOT, 'docs/runtime/oaw-runtime.js'), 'utf8');
+  const js = fs.readFileSync(path.join(ROOT, 'docs/verifier/page.js'), 'utf8');
   const start = js.indexOf("getElementById('btn-peer-consent')");
   const end = js.indexOf("getElementById('btn-peer-share')");
   assert.ok(start > 0 && end > start);

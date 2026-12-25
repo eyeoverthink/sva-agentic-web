@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateSvaEr1 } from '@eyeoverthink/sva-gate';
-import { inputsDigest, summarizeGraphRun, proposeAttestation, approveAttestation } from '../docs/runtime/attestation-gate.js';
-import { createPageSigner, mintSvaEr1 } from '../docs/runtime/receipt-mint.js';
+import { inputsDigest, summarizeGraphRun, proposeAttestation, approveAttestation } from '../docs/verifier/attestation-gate.js';
+import { createPageSigner, mintSvaEr1 } from '../docs/verifier/receipt-mint.js';
 
 const inputs = { peerInput: 'Delivery note for order 1042.', sourceEvidence: 'Order 1042 shipped v2.3', claim: 'Order 1042 shipped v2.3' };
 const cleanHops = {

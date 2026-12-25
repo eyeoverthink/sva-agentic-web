@@ -29,7 +29,7 @@ test('validate-oaw CLI script confirms MVP Profile 0.3 conformance across all pu
   assert.equal(parsed.ok, true);
   assert.equal(parsed.profile, 'worldwide-agentic-web-mvp-0.3');
   assert.equal(parsed.networksCount, 1);
-  assert.equal(parsed.agentToolsCount, 4);
+  assert.equal(parsed.agentToolsCount, 5);
 });
 
 test('validateOpenAgenticSite rejects malformed network JSON or missing front_man fail-closed', () => {

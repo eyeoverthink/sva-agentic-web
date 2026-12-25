@@ -1,17 +1,48 @@
 # SVA Open Agentic Web Node
 
-**An open-source, fail-closed multi-agent trust & verification node built for the [Open Agentic Web Challenge](https://github.com/cognizant-ai-labs/agentic-web), implementing Cognizant AI Lab's Minimum Viable Specification (MVP Profile 0.3), MIT NANDA `AgentFacts` discovery metadata, and Mozilla user-controlled BYOK.**
+**Check what an AI agent tells you before you act on it.** AI agents hand each other text, claims and receipts. This site
+checks all three in your browser: what is hidden in the text, which numbers and identifiers the source does not back up,
+and who signed the receipt. Built for the [Open Agentic Web Challenge](https://github.com/cognizant-ai-labs/agentic-web)
+on its Minimum Viable Specification (Profile 0.3).
 
-- **Live Hosted Agentic Web Node:** https://eyeoverthink.github.io/sva-agentic-web/
-- **Open-Source Dependency Disclosure:** Built on [`@eyeoverthink/sva-gate@1.0.0`](https://www.npmjs.com/package/@eyeoverthink/sva-gate) (Apache-2.0, also open-source at [`eyeoverthink/sva-gate`](https://github.com/eyeoverthink/sva-gate)).
+- **Live site:** https://eyeoverthink.github.io/sva-agentic-web/
+- **Network URL for other agent sites:** `https://eyeoverthink.github.io/sva-agentic-web/sva_verifier_hub`
+- **Dependencies:** [`@eyeoverthink/sva-gate`](https://www.npmjs.com/package/@eyeoverthink/sva-gate) 2.x (Apache-2.0)
+  for the Node checks and MCP server; the [nsdeploy](https://github.com/cognizant-ai-lab/nsdeploy) browser runtime
+  (Apache-2.0) as shipped in the challenge repository's agentify-website skill, for the assistant.
+
+## What the agents do
+
+Four agents run in the visitor's browser on the visitor's own AI key:
+
+| Agent | Job | Tools |
+| --- | --- | --- |
+| `trust_coordinator` | Talks to the visitor, asks the other three, gives one plain answer | `fill_check_inputs`, `publish_signed_attestation` |
+| `privacy_sentinel` | Hidden characters, secrets, email addresses, instruction-like text | `seal_untrusted_text` |
+| `epistemic_judge` | Numbers and identifiers in the claim that the source lacks | `audit_epistemic_claims` |
+| `receipt_arbiter` | SVA-ER/1 and AER-1 v0.4 receipts | `verify_execution_receipt` |
+
+The checks are ordinary code in [`docs/verifier/checks.js`](./docs/verifier/checks.js). The model decides which to run and
+explains the result; it can't change one. What keeps it honest:
+
+- **Text left in the page's boxes is sealed before any model sees it.** Secrets and email addresses become labels.
+  Text typed in the chat goes to the AI provider as typed.
+- **No agent can choose which key to trust.** Trusted keys come only from the visitor's own box.
+- **No agent can approve a signature.** The page runs its checks again, then asks the visitor. If a box changes while
+  the question is open, nothing is signed.
+- **Other sites' agents can call the three read-only checks** through [`docs/bridge/`](./docs/bridge/bridge-actions.js).
+  They can't fill in the page or sign.
+
+What it can't do: say whether a claim is true, judge wording, look anything up, or say who owns a key. The page's buttons
+run the same checks with no AI model and no key.
 
 ## Public Open Agentic Web Endpoints (HTTPS + CORS)
 
 | Artifact | Purpose (MVP Profile 0.3 / NANDA) |
 | --- | --- |
 | [`agent-manifest.json`](./docs/agent-manifest.json) | Declares `sva_verifier_hub`, BYOK isolation policy (`key_disclosed_to_peers: false`), `peer_policy`, `actions.agentTools` (`read` / `irreversible`), and MCP config |
-| [`sva_verifier_hub.network.json`](./docs/sva_verifier_hub.network.json) | Declarative JSON multi-agent network (`trust_coordinator` -> `privacy_sentinel`, `receipt_arbiter`, `epistemic_judge`) with `private_context_policy: "deny-by-default"` |
-| [`links.json`](./docs/links.json) | Publisher peer-network link map pointing to companion SVA nodes |
+| [`sva_verifier_hub.network.json`](./docs/sva_verifier_hub.network.json) | The resolved network, built from [`sva_verifier_hub.hocon`](./docs/sva_verifier_hub.hocon) (`trust_coordinator` -> `privacy_sentinel`, `receipt_arbiter`, `epistemic_judge`) with `private_context_policy: "deny-by-default"` |
+| [`links.json`](./docs/links.json) | Peer-network link map (empty: this site calls no partner sites) |
 | [`.well-known/agent-card.json`](./docs/.well-known/agent-card.json) | A2A Agent Card + MIT NANDA `AgentFacts` passport (`SVA-ER/1`, `OPEG/1`, `SVA-JEV/1`, `AER-1-v0.4`) |
 
 ## MVP Profile 0.3 Section 6 Interoperability Checklist
@@ -19,10 +50,10 @@
 | Spec Requirement | Implementation in `sva-agentic-web` |
 | --- | --- |
 | **Static JSON network + manifest over HTTPS/CORS** | Served cleanly from `docs/` via GitHub Pages (`.nojekyll` preserves `.well-known/agent-card.json`) |
-| **In-browser JS execution + Pluggable Inference / BYOK** | [oaw-runtime.js](./docs/runtime/oaw-runtime.js) defaults to zero-network local deterministic verification and supports origin-only BYOK (OpenAI / Mozilla Otari compatible) in `localStorage` |
-| **Cross-site consent & `sly_data` private context isolation** | `filterPrivateContext()` enforces deny-by-default scrubbing: only fields named in `allowed_sly_data_fields` can cross, and never one whose name (at any depth) looks like a credential or whose value looks like a secret or SSN. `#btn-peer-consent` then names the peer origin and each field that would cross, and shares nothing until you press Share (`docs/runtime/peer-consent.js`) |
+| **In-browser JS execution + Pluggable Inference / BYOK** | [`docs/runtime/`](./docs/runtime/README.md) runs the published network in the page on the visitor's own key: Otari by default, or any OpenAI-compatible provider that allows browser calls. The key stays in this site's browser storage and goes only to the provider the visitor picks |
+| **Cross-site consent & `sly_data` private context isolation** | `filterPrivateContext()` enforces deny-by-default scrubbing: only fields named in `allowed_sly_data_fields` can cross, and never one whose name (at any depth) looks like a credential or whose value looks like a secret or SSN. `#btn-peer-consent` then names the peer origin and each field that would cross, and shares nothing until you press Share (`docs/verifier/peer-consent.js`) |
 | **Human-owned irreversible writes** | `publish_signed_attestation` (`effect: "irreversible"`) is offered only after button 1 passed every check on the same inputs; the attestation carries that evidence (input digest, receipt check, claim audit), and `operatorApproved` is set only when a person presses Approve. It opens an explicit confirmation UI card before minting a complete `SVA-ER/1` receipt with the page's WebCrypto Ed25519 key. The receipt stays on the page (nothing is published); Copy or Download it and check it in **2c** or with sva-gate, pinned to the signer key shown with it |
-| **Negative safety & budget gates** | `evaluateNavigationGuard()` & `#btn-safety-checks` block malformed networks, cycles (`A->B->A`), over-budget hops, and unapproved origins |
+| **Negative safety & budget gates** | `evaluateNavigationGuard()` & `#btn-safety-checks` test malformed networks, cycles (`A->B->A`), over-budget hops, and unapproved origins against this site's own policy; the runtime enforces its own limits when the agents run |
 | **Cross-format cryptographic receipts & MCP** | Verifies both `SVA-ER/1` and IETF `AER-1` v0.4 receipts and exposes 5 tools via [oaw-sva-mcp.mjs](./mcp/oaw-sva-mcp.mjs) |
 
 ## What "verified" means here
@@ -42,6 +73,18 @@ npm run validate-oaw
 npm test
 ```
 
+After a change to `docs/sva_verifier_hub.hocon` or `docs/agent-manifest.json`, rebuild the published files, and run the
+challenge's own check on the live site. Both need [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web)
+cloned next to this repository, and the check needs Chrome:
+
+```bash
+node ../agentic-web/skills/agentify-website/scripts/build_network.mjs docs/sva_verifier_hub.hocon --manifest docs/agent-manifest.json
+node ../agentic-web/conformance/check_site.mjs https://eyeoverthink.github.io/sva-agentic-web/
+```
+
+`docs/runtime/` is copied unchanged from that repository's skill; don't edit it here. This site's own code is in
+`docs/verifier/`, `docs/site.js`, `docs/site-actions.js` and `docs/bridge/bridge-actions.js`.
+
 ## MCP server
 
 `npm run mcp` (or the `sva-oaw-mcp` bin) starts a stdio MCP server with 5 tools. Trust decisions come from the
@@ -58,9 +101,3 @@ person running the server and the human using the client, never from the model c
 `oaw_mint_attestation` asks the human to approve the exact action and data through MCP elicitation
 (`elicitation/create`, protocol 2025-06-18) before it signs. It refuses when the human declines, when no answer comes,
 or when the client does not support elicitation and the operator has not set `SVA_OAW_MINT_PREAPPROVED=1`.
-
-## `< 2m` Demo Video Walkthrough Script
-
-1. Open `https://eyeoverthink.github.io/sva-agentic-web/` and highlight the live `CONFORMANT · worldwide-agentic-web-mvp-0.3 · NANDA AgentFacts ready` banner plus the 4 public JSON endpoints.
-2. Run **1. Run 3-Agent Graph** to show `trust_coordinator` sealing split-token PII/stego inside `<untrusted>` before auditing claims and minting a WebCrypto Ed25519 receipt.
-3. Run **2a / 2b** (`SVA-ER/1` + IETF `AER-1 v0.4` interop), **3. Propose Irreversible Attestation** (it refuses while button 1's last run on the current inputs did not pass, and the sample peer payload hides a character on purpose, so replace it with plain text and run button 1 again to see the human confirmation card), **4. Ask Before Sharing with a Peer** (with the published network nothing is allowed to cross, so it says so and asks nothing; when a field is allowed it shows a card naming the peer and the fields, and Don't share sends nothing), and **5. Section 6 Attack Suite** failing closed.

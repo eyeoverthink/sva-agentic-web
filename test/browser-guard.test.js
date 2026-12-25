@@ -1,11 +1,11 @@
-// The page's guard module (docs/runtime/oaw-guard.js) run in Node against the site's own published files.
+// The page's guard module (docs/verifier/oaw-guard.js) run in Node against the site's own published files.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { evaluateNavigationGuard as pageGuard, checkNetworkShape, runAttackSuite } from '../docs/runtime/oaw-guard.js';
+import { evaluateNavigationGuard as pageGuard, checkNetworkShape, runAttackSuite } from '../docs/verifier/oaw-guard.js';
 import { evaluateNavigationGuard as nodeGuard } from '../src/oaw-core.js';
 
 const DOCS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs');

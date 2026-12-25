@@ -1,7 +1,7 @@
 // Private context (sly_data) filter: MVP Profile 0.3 Section 5. Deny by default across origins.
 //
 // This file is kept byte-identical at src/private-context.js (used by Node and the MCP package) and
-// docs/runtime/private-context.js (used by the page). test/private-context.test.js checks that they match.
+// docs/verifier/private-context.js (used by the page). test/private-context.test.js checks that they match.
 //
 // A field crosses only when all of these hold:
 //   - it is named in allowedFields;

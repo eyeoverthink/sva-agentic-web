@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "sva_verifier_hub",
+      "front_man": "trust_coordinator",
+      "aliases": [
+        "sva_verifier_hub",
+        "trust_coordinator"
+      ],
+      "url": "sva_verifier_hub"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

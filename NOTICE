@@ -1,1 +1,5 @@
 Copyright 2026 EyeOverThink
+
+docs/runtime/ is the nsdeploy browser runtime (https://github.com/cognizant-ai-lab/nsdeploy), Apache-2.0, unchanged from
+the agentify-website skill in https://github.com/cognizant-ai-labs/agentic-web. See docs/runtime/LICENSE.txt and
+docs/runtime/README.md. docs/site.js, docs/assistant.css and test/helpers/ started from that skill's templates.

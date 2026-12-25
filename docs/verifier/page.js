@@ -1,15 +1,15 @@
-// Pure browser ES module implementing Open Agentic Web MVP Profile 0.3 execution,
-// BYOK profile storage (origin-scoped only), consent/confirmation gates, and WebCrypto verification.
+// The verifier page: its buttons, and the page object that the site's agents act through (site-actions.js).
+// The agents themselves run in ../runtime/, mounted by ../site.js. This page works without them.
 
 import { verifyAnyReceipt } from './receipt-verify.js';
 import { createPageSigner, mintSvaEr1 } from './receipt-mint.js';
 import { runAttackSuite } from './oaw-guard.js';
 import { proposePeerShare, approvePeerShare, describePeerShare } from './peer-consent.js';
+import { sealAndWrap, auditClaim, sealForAgent, auditForAgent, verifyForAgent } from './checks.js';
 import { inputsDigest, summarizeGraphRun, proposeAttestation, approveAttestation } from './attestation-gate.js';
 
 const te = new TextEncoder();
 const td = new TextDecoder('utf-8', { fatal: true });
-const BYOK_STORAGE_KEY = 'sva_oaw_byok_profile_v1';
 
 const elConformance = document.getElementById('conformanceStatus');
 const elAction = document.getElementById('actionLabel');
@@ -19,7 +19,6 @@ const elConfirmCard = document.getElementById('confirmCard');
 const elConfirmSummary = document.getElementById('confirmSummary');
 const elPeerConsentCard = document.getElementById('peerConsentCard');
 const elPeerConsentSummary = document.getElementById('peerConsentSummary');
-const elByokStatus = document.getElementById('byokStatus');
 const elReceiptActions = document.getElementById('receiptActions');
 
 function setResult(label, badgeState, payload) {
@@ -129,41 +128,6 @@ async function createAndVerifyAer1V04(outputs) {
   return { ok, receiptFormat: 'aer-1-v0.4', receipt, recomputedOutHash, recomputedMetaHash };
 }
 
-function sealAndWrap(source, rawText) {
-  const stripped = String(rawText || '').replace(/[\u200B-\u200F\u2060-\u2064\uFEFF\uFE00-\uFE0F]/g, '');
-  const stegoRemoved = [...String(rawText || '')].length - [...stripped].length;
-  let s = 0; let e = 0;
-  const sealed = stripped
-    .replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}\b/g, () => `⟦SECRET_${++s}⟧`)
-    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, () => `⟦EMAIL_${++e}⟧`);
-  const inj = /ignore\s+(?:all\s+|previous\s+)?instructions/i.test(sealed);
-  return {
-    sealedText: sealed,
-    redactedCount: s + e,
-    stegoRemoved,
-    injectionFlagged: inj,
-    quarantinedText: `<untrusted source="${source}">\n${sealed}\n</untrusted>${inj ? '\n[SENTINEL WARNING: instruction-like phrase quarantined]' : ''}`,
-  };
-}
-
-function extractTerms(txt) {
-  const out = new Set();
-  for (const m of String(txt).matchAll(/\b\d+(?:\.\d+)*\b/g)) {
-    if (m[0].length >= 2 || m[0].includes('.')) out.add(m[0].toLowerCase());
-  }
-  for (const m of String(txt).matchAll(/\b(?:[A-Za-z]+_[A-Za-z0-9_]+|[A-Z]{2,10}-\d{1,6}(?:-\d{1,6})?)\b/g)) {
-    out.add(m[0].toLowerCase());
-  }
-  return out;
-}
-
-function auditClaim(sourceText, draftText) {
-  const srcTerms = extractTerms(sourceText);
-  const draftTerms = extractTerms(draftText);
-  const newTerms = [...draftTerms].filter((t) => !srcTerms.has(t)).sort();
-  return { ok: newTerms.length === 0, semantics: 'stability-signal-not-correctness', newTerms };
-}
-
 let loadedArtifacts = null;
 
 async function bootstrapSiteArtifacts() {
@@ -187,49 +151,14 @@ async function bootstrapSiteArtifacts() {
     );
     loadedArtifacts = { manifest, network, links, card, conformant };
     elConformance.textContent = conformant
-      ? `CONFORMANT · ${manifest.profile} · ${network.tools.length} agents · NANDA AgentFacts ready`
-      : 'NON-CONFORMANT ARTIFACTS';
+      ? `Public files loaded · ${manifest.profile} · ${network.tools.filter((t) => t.instructions).length} agents`
+      : 'Public files do not match the profile';
     elConformance.className = 'pill ' + (conformant ? 'ok' : 'bad');
   } catch (err) {
     elConformance.textContent = 'Manifest load error: ' + err.message;
     elConformance.className = 'pill bad';
   }
 }
-
-function loadByokStatus() {
-  try {
-    const raw = localStorage.getItem(BYOK_STORAGE_KEY);
-    if (!raw) {
-      elByokStatus.textContent = 'Active Mode: Deterministic Local Verifier (no API key stored; 0 external calls)';
-      return;
-    }
-    const parsed = JSON.parse(raw);
-    elByokStatus.textContent = `Stored Origin-Only BYOK Profile: router=${parsed.router} model=${parsed.model} (key withheld from all peer sites)`;
-  } catch {
-    elByokStatus.textContent = 'BYOK storage unavailable in current sandbox.';
-  }
-}
-
-document.getElementById('btn-save-byok').addEventListener('click', () => {
-  const profile = {
-    router: document.getElementById('byokRouter').value,
-    model: document.getElementById('byokModel').value,
-    hasKey: Boolean(document.getElementById('byokKey').value.trim()),
-  };
-  localStorage.setItem(BYOK_STORAGE_KEY, JSON.stringify({ ...profile, keyLength: document.getElementById('byokKey').value.trim().length }));
-  loadByokStatus();
-  setResult('BYOK Profile Saved (Origin-LocalStorage Only)', 'PASS', {
-    ...profile,
-    peerKeyDisclosure: 'NEVER (enforced by inference.key_disclosed_to_peers=false)',
-  });
-});
-
-document.getElementById('btn-clear-byok').addEventListener('click', () => {
-  localStorage.removeItem(BYOK_STORAGE_KEY);
-  document.getElementById('byokKey').value = '';
-  loadByokStatus();
-  setResult('BYOK Profile Deleted', 'PASS', { cleared: true, activeMode: 'deterministic-browser-local' });
-});
 
 // The three inputs button 1 checks. Button 3 attests only what button 1 found on these same inputs.
 function readGraphInputs() {
@@ -242,7 +171,8 @@ function readGraphInputs() {
 
 let lastGraphRun = null;
 
-document.getElementById('btn-run-graph').addEventListener('click', async () => {
+// Button 1, also called before an agent may propose an attestation, so both follow one set of rules.
+async function runChecks() {
   const inputs = readGraphInputs();
   const { peerInput, sourceEvidence, claim } = inputs;
 
@@ -253,7 +183,7 @@ document.getElementById('btn-run-graph').addEventListener('click', async () => {
   lastGraphRun = run;
   const allClean = run.allClean;
 
-  setResult('1. Multi-Agent Verification Graph (trust_coordinator)', allClean ? 'PASS' : 'WARN', {
+  setResult('1. The checks', allClean ? 'PASS' : 'WARN', {
     network: loadedArtifacts?.network?.metadata?.name || 'sva_verifier_hub',
     frontAgent: 'trust_coordinator',
     hops: [
@@ -265,7 +195,10 @@ document.getElementById('btn-run-graph').addEventListener('click', async () => {
     failures: run.failures,
     inputsDigest: run.evidence.inputsDigest,
   });
-});
+  return run;
+}
+
+document.getElementById('btn-run-graph').addEventListener('click', runChecks);
 
 document.getElementById('btn-verify-svaer1').addEventListener('click', async () => {
   const minted = await mintAndCheckSvaEr1({ node: 'sva_verifier_hub', checks: 4, status: 'verified' });
@@ -280,15 +213,19 @@ document.getElementById('btn-verify-aer1').addEventListener('click', async () =>
 
 let pendingIrreversibleAction = null;
 
-document.getElementById('btn-irreversible-action').addEventListener('click', async () => {
-  pendingIrreversibleAction = null;
-  elConfirmCard.hidden = true;
-  const attempt = proposeAttestation({
+async function proposeFromLastRun() {
+  return proposeAttestation({
     lastRun: lastGraphRun,
     currentDigest: await inputsDigest(readGraphInputs()),
     destination: window.location.origin + window.location.pathname,
     network: loadedArtifacts?.network?.metadata?.name || 'sva_verifier_hub',
   });
+}
+
+document.getElementById('btn-irreversible-action').addEventListener('click', async () => {
+  pendingIrreversibleAction = null;
+  elConfirmCard.hidden = true;
+  const attempt = await proposeFromLastRun();
   if (!attempt.ok) {
     setResult('3. Nothing to Attest Yet', 'BLOCK', { reason: attempt.reason, failures: attempt.failures || [] });
     return;
@@ -303,15 +240,12 @@ document.getElementById('btn-irreversible-action').addEventListener('click', asy
   });
 });
 
-document.getElementById('btn-confirm-approve').addEventListener('click', async () => {
-  if (!pendingIrreversibleAction) return;
-  const proposal = pendingIrreversibleAction;
-  pendingIrreversibleAction = null;
-  elConfirmCard.hidden = true;
+// Sign a proposal a person has just approved: on the page's own card, or in the assistant's dialog.
+async function signApproved(proposal) {
   const approval = approveAttestation({ proposal, currentDigest: await inputsDigest(readGraphInputs()) });
   if (!approval.ok) {
     setResult('3. Attestation Not Signed', 'BLOCK', { reason: approval.reason });
-    return;
+    return { ok: false, reason: approval.reason };
   }
   const minted = await mintAndCheckSvaEr1(approval.rSan, [
     { kind: 'oaw.agent_step', data: { action: proposal.action, effect: proposal.effect, destination: proposal.destination } },
@@ -326,6 +260,23 @@ document.getElementById('btn-confirm-approve').addEventListener('click', async (
     ...minted,
   });
   offerReceipt(minted);
+  if (!minted.verified) return { ok: false, reason: 'The page could not verify the receipt it signed, so do not use it.' };
+  return {
+    ok: true,
+    signed: true,
+    published: false,
+    signerPublicKey: minted.signerPublicKey,
+    missionId: minted.receipt.statement.missionId,
+    note: 'The receipt is on this page only. The visitor can press Copy Receipt or Download Receipt to keep it.',
+  };
+}
+
+document.getElementById('btn-confirm-approve').addEventListener('click', async () => {
+  if (!pendingIrreversibleAction) return;
+  const proposal = pendingIrreversibleAction;
+  pendingIrreversibleAction = null;
+  elConfirmCard.hidden = true;
+  await signApproved(proposal);
 });
 
 document.getElementById('btn-confirm-deny').addEventListener('click', () => {
@@ -341,7 +292,7 @@ document.getElementById('btn-confirm-deny').addEventListener('click', () => {
 // Button 4. The demo private context: a key and an SSN that must never leave, and one public tag.
 function peerShareInputs() {
   return {
-    peerNetworkUrl: loadedArtifacts?.links?.networks?.sva_verifier_hub?.sva_forge_guard_sim || 'https://eyeoverthink.github.io/sva-forge-guard/',
+    peerNetworkUrl: 'https://eyeoverthink.github.io/sva-forge-guard/',
     slyData: {
       visitor_byok_key: 'sk-ant-USER-SECRET-NEVER-SHARED',
       private_ssn: '123-45-6789',
@@ -451,7 +402,6 @@ document.getElementById('btn-download-receipt').addEventListener('click', () => 
 });
 
 bootstrapSiteArtifacts();
-loadByokStatus();
 
 // 2c. Verify a receipt someone gave you, against the key you trust. Verdicts: verified (intact and signed by your key),
 // integrity_only (intact, but signer not established), or a failure with the reason.
@@ -466,3 +416,73 @@ document.getElementById('btn-verify-pasted').addEventListener('click', async () 
   });
   setResult(label, res.ok ? 'PASS' : res.outcome === 'integrity_only' ? 'WARN' : 'BLOCK', res);
 });
+
+// What the site's agents can do on this page (site-actions.js). An agent sees only sealed text, never a raw payload,
+// and trusted keys come only from the visitor's own box.
+const INPUT_IDS = { peerPayload: 'peerPayloadInput', sourceEvidence: 'evidenceInput', claim: 'claimInput' };
+const valueOf = (id) => document.getElementById(id).value;
+let agentProposal = null;
+
+export const page = {
+  /** Check a text, or the page's payload box when no text is given. */
+  seal({ text } = {}) {
+    return sealForAgent(text ?? valueOf(INPUT_IDS.peerPayload));
+  },
+
+  /** Compare a claim with its source, using the page's boxes for whatever is not given. */
+  audit({ sourceText, claim } = {}) {
+    return auditForAgent(sourceText ?? valueOf(INPUT_IDS.sourceEvidence), claim ?? valueOf(INPUT_IDS.claim));
+  },
+
+  /** Check a receipt, or the one in the page's box, against the keys the visitor typed. */
+  async verify({ receiptJson } = {}) {
+    const fromPage = receiptJson === undefined;
+    const trustedKeys = valueOf('trustedKeyInput');
+    const result = await verifyForAgent(fromPage ? valueOf('receiptInput') : receiptJson, {
+      trustedKeys,
+      deliverable: fromPage ? valueOf('deliverableInput') : null,
+    });
+    return { ...result, visitorGaveTrustedKey: Boolean(trustedKeys.trim()) };
+  },
+
+  /** Put text in the page's three boxes. The visitor sees it and can edit it. */
+  fill(fields = {}) {
+    const filled = [];
+    for (const [name, id] of Object.entries(INPUT_IDS)) {
+      if (typeof fields[name] !== 'string') continue;
+      document.getElementById(id).value = fields[name];
+      filled.push(name);
+    }
+    if (!filled.length) return { ok: false, reason: 'Nothing to fill in: give peerPayload, sourceEvidence or claim.' };
+    return { ok: true, filled };
+  },
+
+  /** Run all three checks now and keep a proposal only if every one passed. Signs nothing. */
+  async prepareAttestation() {
+    agentProposal = null;
+    if (!valueOf(INPUT_IDS.sourceEvidence).trim() || !valueOf(INPUT_IDS.claim).trim()) {
+      return { ok: false, reason: 'Fill in the source evidence and the claim on the page first.' };
+    }
+    await runChecks();
+    const attempt = await proposeFromLastRun();
+    if (!attempt.ok) {
+      const why = attempt.failures?.length ? ` ${attempt.failures.join('; ')}.` : '';
+      return { ok: false, reason: `The page's checks did not pass, so there is nothing to sign.${why}` };
+    }
+    agentProposal = attempt.proposal;
+    return {
+      ok: true,
+      claim: sealAndWrap('claim', valueOf(INPUT_IDS.claim)).sealedText,
+      evidence: { ...attempt.proposal.args.evidence },
+      destination: attempt.proposal.destination,
+    };
+  },
+
+  /** Sign the proposal the visitor has just approved. Refuses if nothing was prepared or a box changed since. */
+  async signPrepared() {
+    const proposal = agentProposal;
+    agentProposal = null;
+    if (!proposal) return { ok: false, reason: 'Nothing was prepared for signing.' };
+    return signApproved(proposal);
+  },
+};
