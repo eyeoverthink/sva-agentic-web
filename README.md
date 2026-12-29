@@ -90,7 +90,8 @@ cloned next to this repository:
 ```bash
 node scripts/make-try-kit.mjs ../agentic-web ../sva-checker-try-it   # makes the folder
 node ../sva-checker-try-it/start.mjs                                 # shows the site at http://127.0.0.1:8080/
-node ../sva-checker-try-it/check.mjs                                 # runs the challenge's own check on it in Chrome
+node ../sva-checker-try-it/check.mjs --here                          # runs the challenge's own check on it in Chrome
+node ../sva-checker-try-it/check.mjs                                 # the same on the live site
 ```
 
 ### Put it on a server

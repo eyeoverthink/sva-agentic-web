@@ -28,10 +28,12 @@ test('the try-it folder holds this site unchanged, and passes the check\'s answe
     const challenge = path.join(tmp, 'challenge'); standIn(challenge);
     const kit = makeKit(challenge, path.join(tmp, 'kit'));
     assert.equal(readFileSync(path.join(kit, 'site/index.html'), 'utf8'), readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8'));
-    const good = await run(path.join(kit, 'check.mjs'), [], 18911);
+    const good = await run(path.join(kit, 'check.mjs'), ['--here'], 18911);
     assert.equal(good.code, 0);
     assert.match(good.out, /ARGS http:\/\/127\.0\.0\.1:18911\/ --local-site/);
-    assert.equal((await run(path.join(kit, 'check.mjs'), ['--bad'], 18912)).code, 1);
+    assert.equal((await run(path.join(kit, 'check.mjs'), ['--here', '--bad'], 18912)).code, 1);
+    const live = JSON.parse(readFileSync(path.join(kit, 'site/agent-manifest.json'), 'utf8')).site.url;
+    assert.ok((await run(path.join(kit, 'check.mjs'), [], 18914)).out.includes(`ARGS ${live}\n`));
     // Closing the starter must close the site: the server may not live on in a second program.
     const started = spawn(process.execPath, [path.join(kit, 'start.mjs')], { env: { ...process.env, PORT: '18913' } });
     const answers = () => fetch('http://127.0.0.1:18913/').then((r) => r.ok, () => false);
