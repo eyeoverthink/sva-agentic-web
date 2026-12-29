@@ -95,14 +95,18 @@ node ../sva-checker-try-it/check.mjs                                 # runs the 
 
 ### Put it on a server
 
-For a Hostinger server made "with Docker and Traefik". One file holds the whole site and its small server; nothing on the
-server is changed, no port is opened, and Traefik gets the certificate by itself:
+For a Hostinger server made "with Docker and Traefik". One small file starts the site; nothing else on the server is
+changed, no port is opened, and Traefik gets the certificate by itself:
 
 ```bash
 node scripts/set-address.mjs https://<name>/       # writes the address into the public files
 node ../agentic-web/skills/agentify-website/scripts/build_network.mjs docs/sva_verifier_hub.hocon --manifest docs/agent-manifest.json
-node scripts/make-server-file.mjs <name>           # makes dist/docker-compose.yaml
+node scripts/make-server-file.mjs <name> ../agentic-web   # makes dist/docker-compose.yaml
 ```
+
+Hostinger takes at most 32,768 letters. So the server fetches what is public already from GitHub, at fixed commits, and
+the file holds only the rest. All files together have to match one fingerprint, or nothing is served. The server keeps a
+copy, so later starts don't need GitHub.
 
 Look first at what already runs there. Then make a new Docker Manager project called `sva-checker` with that file. To
 change the site, make the file again and replace the one in that project. To take it off, delete that project only.
