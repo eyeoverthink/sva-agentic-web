@@ -3,7 +3,7 @@
   "brand": "SVA Checker",
   "site": {
     "name": "SVA Open Agentic Web Node",
-    "url": "https://eyeoverthink.github.io/sva-agentic-web/",
+    "url": "https://sva-checker.srv2067485.hstgr.cloud/",
     "license": "Apache-2.0",
     "repository": "https://github.com/eyeoverthink/sva-agentic-web",
     "disclosedDependencies": [

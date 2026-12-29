@@ -5,8 +5,8 @@ checks all three in your browser: what is hidden in the text, which numbers and 
 and who signed the receipt. Built for the [Open Agentic Web Challenge](https://github.com/cognizant-ai-labs/agentic-web)
 on its Minimum Viable Specification (Profile 0.3).
 
-- **Live site:** https://eyeoverthink.github.io/sva-agentic-web/
-- **Network URL for other agent sites:** `https://eyeoverthink.github.io/sva-agentic-web/sva_verifier_hub`
+- **Live site:** https://sva-checker.srv2067485.hstgr.cloud/
+- **Network URL for other agent sites:** `https://sva-checker.srv2067485.hstgr.cloud/sva_verifier_hub`
 - **Dependencies:** [`@eyeoverthink/sva-gate`](https://www.npmjs.com/package/@eyeoverthink/sva-gate) 2.x (Apache-2.0)
   for the Node checks and MCP server; the [nsdeploy](https://github.com/cognizant-ai-lab/nsdeploy) browser runtime
   (Apache-2.0) as shipped in the challenge repository's agentify-website skill, for the assistant.
@@ -49,7 +49,7 @@ run the same checks with no AI model and no key.
 
 | Spec Requirement | Implementation in `sva-agentic-web` |
 | --- | --- |
-| **Static JSON network + manifest over HTTPS/CORS** | Served cleanly from `docs/` via GitHub Pages (`.nojekyll` preserves `.well-known/agent-card.json`) |
+| **Static JSON network + manifest over HTTPS/CORS** | Served from `docs/` by [`server/serve.js`](./server/serve.js), which lets every site read the files |
 | **In-browser JS execution + Pluggable Inference / BYOK** | [`docs/runtime/`](./docs/runtime/README.md) runs the published network in the page on the visitor's own key: Otari by default, or any OpenAI-compatible provider that allows browser calls. The key stays in this site's browser storage and goes only to the provider the visitor picks |
 | **Cross-site consent & `sly_data` private context isolation** | `filterPrivateContext()` enforces deny-by-default scrubbing: only fields named in `allowed_sly_data_fields` can cross, and never one whose name (at any depth) looks like a credential or whose value looks like a secret or SSN. `#btn-peer-consent` then names the peer origin and each field that would cross, and shares nothing until you press Share (`docs/verifier/peer-consent.js`) |
 | **Human-owned irreversible writes** | `publish_signed_attestation` (`effect: "irreversible"`) is offered only after button 1 passed every check on the same inputs; the attestation carries that evidence (input digest, receipt check, claim audit), and `operatorApproved` is set only when a person presses Approve. It opens an explicit confirmation UI card before minting a complete `SVA-ER/1` receipt with the page's WebCrypto Ed25519 key. The receipt stays on the page (nothing is published); Copy or Download it and check it in **2c** or with sva-gate, pinned to the signer key shown with it |
@@ -79,7 +79,7 @@ cloned next to this repository, and the check needs Chrome:
 
 ```bash
 node ../agentic-web/skills/agentify-website/scripts/build_network.mjs docs/sva_verifier_hub.hocon --manifest docs/agent-manifest.json
-node ../agentic-web/conformance/check_site.mjs https://eyeoverthink.github.io/sva-agentic-web/
+node ../agentic-web/conformance/check_site.mjs https://sva-checker.srv2067485.hstgr.cloud/
 ```
 
 ### Try it on your own computer first
@@ -92,6 +92,20 @@ node scripts/make-try-kit.mjs ../agentic-web ../sva-checker-try-it   # makes the
 node ../sva-checker-try-it/start.mjs                                 # shows the site at http://127.0.0.1:8080/
 node ../sva-checker-try-it/check.mjs                                 # runs the challenge's own check on it in Chrome
 ```
+
+### Put it on a server
+
+For a Hostinger server made "with Docker and Traefik". One file holds the whole site and its small server; nothing on the
+server is changed, no port is opened, and Traefik gets the certificate by itself:
+
+```bash
+node scripts/set-address.mjs https://<name>/       # writes the address into the public files
+node ../agentic-web/skills/agentify-website/scripts/build_network.mjs docs/sva_verifier_hub.hocon --manifest docs/agent-manifest.json
+node scripts/make-server-file.mjs <name>           # makes dist/docker-compose.yaml
+```
+
+Look first at what already runs there. Then make a new Docker Manager project called `sva-checker` with that file. To
+change the site, make the file again and replace the one in that project. To take it off, delete that project only.
 
 `docs/runtime/` is copied unchanged from that repository's skill; don't edit it here. This site's own code is in
 `docs/verifier/`, `docs/site.js`, `docs/site-actions.js` and `docs/bridge/bridge-actions.js`.

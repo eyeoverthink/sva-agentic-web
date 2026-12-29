@@ -1,7 +1,7 @@
 {
   "name": "SVA Open Agentic Web Node",
   "description": "Interoperable verification node implementing Cognizant Open Agentic Web MVP Profile 0.3, MIT NANDA AgentFacts provenance, and fail-closed SVA-ER/1, IETF AER-1 v0.4, OPEG/1, and SVA-JEV/1 checks.",
-  "url": "https://eyeoverthink.github.io/sva-agentic-web/",
+  "url": "https://sva-checker.srv2067485.hstgr.cloud/",
   "version": "1.0.0",
   "provider": {
     "organization": "EyeOverThink",
@@ -32,9 +32,9 @@
   "agentFacts": {
     "schemaVersion": "nanda-agentfacts-preview-0.1",
     "identity": {
-      "did": "did:web:eyeoverthink.github.io:sva-agentic-web",
-      "manifestUrl": "https://eyeoverthink.github.io/sva-agentic-web/agent-manifest.json",
-      "networkUrl": "https://eyeoverthink.github.io/sva-agentic-web/sva_verifier_hub.network.json"
+      "did": "did:web:sva-checker.srv2067485.hstgr.cloud",
+      "manifestUrl": "https://sva-checker.srv2067485.hstgr.cloud/agent-manifest.json",
+      "networkUrl": "https://sva-checker.srv2067485.hstgr.cloud/sva_verifier_hub.network.json"
     },
     "trustStandards": [
       "SVA-ER/1",
