@@ -1,10 +1,8 @@
 name: CI
 
+# Runs only when someone presses "Run workflow". The owner wants no automatic checks; run `npm test` locally instead.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   verify:

@@ -82,8 +82,27 @@ node ../agentic-web/skills/agentify-website/scripts/build_network.mjs docs/sva_v
 node ../agentic-web/conformance/check_site.mjs https://eyeoverthink.github.io/sva-agentic-web/
 ```
 
+### Try it on your own computer first
+
+Nothing goes online. With Node 22 and Chrome, and [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web)
+cloned next to this repository:
+
+```bash
+node scripts/make-try-kit.mjs ../agentic-web ../sva-checker-try-it   # makes the folder
+node ../sva-checker-try-it/start.mjs                                 # shows the site at http://127.0.0.1:8080/
+node ../sva-checker-try-it/check.mjs                                 # runs the challenge's own check on it in Chrome
+```
+
 `docs/runtime/` is copied unchanged from that repository's skill; don't edit it here. This site's own code is in
 `docs/verifier/`, `docs/site.js`, `docs/site-actions.js` and `docs/bridge/bridge-actions.js`.
+
+## Built-in limits
+
+- Numbers of one digit in a claim are not checked, so "9 checks" passes where the source says 12.
+- Agents take at most 20,000 characters of text at a time and 60,000 of a receipt. The page's own buttons have no such limit.
+- An agent may take at most 12 steps for one question.
+- The assistant calls no partner sites. Any other site may call the three read-only checks.
+- The model used when a visitor picks none is `alibaba/qwen3.8-flash` on Mozilla Otari.
 
 ## MCP server
 
